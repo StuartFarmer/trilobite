@@ -18,7 +18,7 @@ if str(SRC) not in sys.path:
 
 from trilobite_sim.adapters import iter_order_book_file, iter_trade_file
 from trilobite_sim.book import MarketReplayBook, QueueConfig
-from trilobite_sim.events import BookLevelEvent, Side, TradeEvent
+from trilobite_sim.events import BookLevelEvent, LimitOrderAction, Side, TradeEvent
 from trilobite_sim.merge import merge_market_streams
 from trilobite_sim.replay import run_replay
 from trilobite_sim.strategy import NoopStrategy
@@ -68,6 +68,40 @@ def bench_trade_consumes_market(events: list[TradeEvent]) -> int:
     )
     for event in events:
         book.apply_trade_event(event)
+    return len(events)
+
+
+def bench_promote_levels(events: list[BookLevelEvent]) -> int:
+    book = MarketReplayBook(QueueConfig(placement_ahead_fraction=0.5))
+    processed = 0
+    for index, event in enumerate(events, start=1):
+        book.apply_book_event(event)
+        book.apply_limit_order(
+            LimitOrderAction(
+                ts_ns=event.ts_ns,
+                order_id=index,
+                side=event.side,
+                price=event.price,
+                qty=1,
+            )
+        )
+        processed += 2
+    return processed
+
+
+def bench_mixed_queue_reductions(events: list[BookLevelEvent]) -> int:
+    book = MarketReplayBook(
+        QueueConfig(
+            placement_ahead_fraction=0.5,
+            optimistic_cancel_probability=0.5,
+        )
+    )
+    book.apply_book_event(BookLevelEvent(ts_ns=0, side=Side.BID, price=100, qty=100))
+    book.apply_limit_order(
+        LimitOrderAction(ts_ns=1, order_id=1, side=Side.BID, price=100, qty=5)
+    )
+    for event in events:
+        book.apply_book_event(event)
     return len(events)
 
 
@@ -121,7 +155,7 @@ def time_case(
 def run_suite(count: int) -> None:
     print(f"event_count={count}")
     time_case(
-        "apply_book_updates",
+        "pure_market_updates",
         lambda: book_update_events(count),
         bench_apply_book_updates,
     )
@@ -130,6 +164,24 @@ def run_suite(count: int) -> None:
         "trade_consumes_market",
         lambda: trade_events(count),
         bench_trade_consumes_market,
+    )
+    time_case(
+        "promote_levels",
+        lambda: [
+            BookLevelEvent(
+                ts_ns=index,
+                side=Side.BID,
+                price=100 + index,
+                qty=100,
+            )
+            for index in range(count // 2)
+        ],
+        bench_promote_levels,
+    )
+    time_case(
+        "mixed_queue_reductions",
+        lambda: book_update_events(count),
+        bench_mixed_queue_reductions,
     )
     time_case(
         "full_replay_noop",

@@ -1,0 +1,60 @@
+{
+  "name": "reduction_then_fill",
+  "config": {
+    "placement_ahead_fraction": 0.75,
+    "optimistic_cancel_probability": 1.0
+  },
+  "steps": [
+    {
+      "kind": "book",
+      "ts_ns": 1,
+      "side": "bid",
+      "price": 100,
+      "qty": 100,
+      "action": "set"
+    },
+    {
+      "kind": "limit",
+      "ts_ns": 2,
+      "order_id": 7,
+      "side": "bid",
+      "price": 100,
+      "qty": 5
+    },
+    {
+      "kind": "book",
+      "ts_ns": 3,
+      "side": "bid",
+      "price": 100,
+      "qty": 70,
+      "action": "set"
+    },
+    {
+      "kind": "trade",
+      "ts_ns": 4,
+      "taker_side": "ask",
+      "price": 100,
+      "qty": 47
+    }
+  ],
+  "expected_fills": [
+    {
+      "ts_ns": 4,
+      "order_id": 7,
+      "side": "bid",
+      "price": 100,
+      "qty": 2,
+      "maker": true
+    }
+  ],
+  "expected_snapshots": [
+    {
+      "side": "bid",
+      "price": 100,
+      "chunks": [
+        ["us", 3, 7],
+        ["market", 25, null]
+      ]
+    }
+  ]
+}

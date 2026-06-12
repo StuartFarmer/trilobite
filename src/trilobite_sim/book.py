@@ -31,32 +31,79 @@ class QueueConfig:
             )
 
 
+@dataclass(slots=True)
+class BookLevelState:
+    """Internal per-price state.
+
+    Pure market levels keep only aggregate market quantity. A level promotes to
+    `PriceLevelQueue` when one of our strategy orders joins that price.
+    """
+
+    side: Side
+    price: int
+    market_qty: int = 0
+    queue: PriceLevelQueue | None = None
+
+    def visible_market_qty(self) -> int:
+        if self.queue is None:
+            return self.market_qty
+        return self.queue.visible_market_qty()
+
+    def our_qty(self) -> int:
+        if self.queue is None:
+            return 0
+        return self.queue.our_qty()
+
+    def total_qty(self) -> int:
+        return self.visible_market_qty() + self.our_qty()
+
+    def snapshot(self) -> tuple[tuple[str, int, int | None], ...]:
+        if self.queue is None:
+            if self.market_qty == 0:
+                return ()
+            return (("market", self.market_qty, None),)
+        return self.queue.snapshot()
+
+    def promote(self) -> PriceLevelQueue:
+        if self.queue is None:
+            self.queue = PriceLevelQueue(
+                side=self.side,
+                price=self.price,
+                market_qty=self.market_qty,
+            )
+            self.market_qty = 0
+        return self.queue
+
+
 class MarketReplayBook:
     """A single-symbol replay book with synthetic queues per price level."""
 
     def __init__(self, config: QueueConfig | None = None) -> None:
         self.config = config or QueueConfig()
-        self._bids: dict[int, PriceLevelQueue] = {}
-        self._asks: dict[int, PriceLevelQueue] = {}
+        self._bids: dict[int, BookLevelState] = {}
+        self._asks: dict[int, BookLevelState] = {}
 
     def best_bid(self) -> int | None:
         prices = [
             price
-            for price, level in self._bids.items()
-            if level.visible_market_qty() + level.our_qty() > 0
+            for price, state in self._bids.items()
+            if state.total_qty() > 0
         ]
         return max(prices) if prices else None
 
     def best_ask(self) -> int | None:
         prices = [
             price
-            for price, level in self._asks.items()
-            if level.visible_market_qty() + level.our_qty() > 0
+            for price, state in self._asks.items()
+            if state.total_qty() > 0
         ]
         return min(prices) if prices else None
 
     def level(self, side: Side, price: int) -> PriceLevelQueue | None:
-        return self._levels(side).get(price)
+        state = self._levels(side).get(price)
+        if state is None:
+            return None
+        return state.queue
 
     def apply_book_event(self, event: BookLevelEvent) -> None:
         levels = self._levels(event.side)
@@ -64,45 +111,59 @@ class MarketReplayBook:
             levels.pop(event.price, None)
             return
 
-        level = levels.get(event.price)
-        if level is None:
+        state = levels.get(event.price)
+        if state is None:
             if event.qty > 0:
-                levels[event.price] = PriceLevelQueue(
+                levels[event.price] = BookLevelState(
                     side=event.side,
                     price=event.price,
                     market_qty=event.qty,
                 )
             return
 
-        current = level.visible_market_qty()
+        if state.queue is None:
+            if event.qty > 0:
+                state.market_qty = event.qty
+            else:
+                levels.pop(event.price, None)
+            return
+
+        current = state.queue.visible_market_qty()
         if event.qty > current:
-            level.append_market(event.qty - current)
+            state.queue.append_market(event.qty - current)
         elif event.qty < current:
-            level.reduce_market(
+            state.queue.reduce_market(
                 current - event.qty,
                 optimistic_cancel_probability=(
                     self.config.optimistic_cancel_probability
                 ),
             )
-        if level.visible_market_qty() == 0 and level.our_qty() == 0:
+        if state.total_qty() == 0:
             levels.pop(event.price, None)
 
     def apply_trade_event(self, event: TradeEvent) -> list[FillEvent]:
         resting_side = Side.BID if event.taker_side is Side.ASK else Side.ASK
-        level = self.level(resting_side, event.price)
-        if level is None:
+        levels = self._levels(resting_side)
+        state = levels.get(event.price)
+        if state is None:
             return []
-        fills = level.consume_trade(qty=event.qty, ts_ns=event.ts_ns)
-        if level.visible_market_qty() == 0 and level.our_qty() == 0:
-            self._levels(resting_side).pop(event.price, None)
+        if state.queue is None:
+            state.market_qty = max(0, state.market_qty - event.qty)
+            if state.market_qty == 0:
+                levels.pop(event.price, None)
+            return []
+        fills = state.queue.consume_trade(qty=event.qty, ts_ns=event.ts_ns)
+        if state.total_qty() == 0:
+            levels.pop(event.price, None)
         return fills
 
     def apply_limit_order(self, action: LimitOrderAction) -> None:
         levels = self._levels(action.side)
-        level = levels.get(action.price)
-        if level is None:
-            level = PriceLevelQueue(side=action.side, price=action.price)
-            levels[action.price] = level
+        state = levels.get(action.price)
+        if state is None:
+            state = BookLevelState(side=action.side, price=action.price)
+            levels[action.price] = state
+        level = state.promote()
         level.insert_our_order(
             order_id=action.order_id,
             qty=action.qty,
@@ -110,12 +171,12 @@ class MarketReplayBook:
         )
 
     def snapshot(self, side: Side, price: int) -> tuple[tuple[str, int, int | None], ...]:
-        level = self.level(side, price)
-        if level is None:
+        state = self._levels(side).get(price)
+        if state is None:
             return ()
-        return level.snapshot()
+        return state.snapshot()
 
-    def _levels(self, side: Side) -> dict[int, PriceLevelQueue]:
+    def _levels(self, side: Side) -> dict[int, BookLevelState]:
         if side is Side.BID:
             return self._bids
         return self._asks

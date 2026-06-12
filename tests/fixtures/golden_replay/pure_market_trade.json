@@ -1,0 +1,34 @@
+{
+  "name": "pure_market_trade",
+  "config": {
+    "placement_ahead_fraction": 1.0,
+    "optimistic_cancel_probability": 0.0
+  },
+  "steps": [
+    {
+      "kind": "book",
+      "ts_ns": 1,
+      "side": "bid",
+      "price": 100,
+      "qty": 10,
+      "action": "set"
+    },
+    {
+      "kind": "trade",
+      "ts_ns": 2,
+      "taker_side": "ask",
+      "price": 100,
+      "qty": 4
+    }
+  ],
+  "expected_fills": [],
+  "expected_snapshots": [
+    {
+      "side": "bid",
+      "price": 100,
+      "chunks": [
+        ["market", 6, null]
+      ]
+    }
+  ]
+}
