@@ -1,6 +1,6 @@
 # W3: Mixed Queue Parity
 
-**Status**: TODO
+**Status**: DONE
 **Entry**:
 Pure-market compiled backend parity works through Python contract tests.
 **Exit**:
@@ -17,6 +17,11 @@ D3
 - S3.4-all-fixture-parity.md
 
 ## Exit Criteria
-- [ ] Promotion maker-fill fixture passes.
-- [ ] Reduction then fill fixture passes.
-- [ ] Rust unit tests mirror golden fixture semantics.
+- [x] Promotion maker-fill fixture passes.
+- [x] Reduction then fill fixture passes.
+- [x] Rust unit tests mirror golden fixture semantics.
+
+## Working Notes
+- 2026-06-12: Rust unit tests now mirror all three current golden fixtures.
+- 2026-06-12: Compiled backend passes Python backend contract tests with no
+  skips when `.python-extensions` is on `PYTHONPATH`.

@@ -8,6 +8,7 @@ import io
 import pstats
 import sys
 import time
+from array import array
 from pathlib import Path
 from typing import Callable, Iterable
 
@@ -22,6 +23,22 @@ from trilobite_sim.events import BookLevelEvent, LimitOrderAction, Side, TradeEv
 from trilobite_sim.merge import merge_market_streams
 from trilobite_sim.replay import run_replay
 from trilobite_sim.strategy import NoopStrategy
+
+
+def compiled_backend_factory():
+    try:
+        import trilobite_sim_compiled
+    except ImportError:
+        return None
+    return trilobite_sim_compiled.CompiledReplayEngine
+
+
+def cython_strategy_module():
+    try:
+        from trilobite_sim_cython import strategies
+    except ImportError:
+        return None
+    return strategies
 
 
 def book_update_events(count: int) -> list[BookLevelEvent]:
@@ -41,6 +58,12 @@ def trade_events(count: int, *, price: int = 100) -> list[TradeEvent]:
         TradeEvent(ts_ns=index, taker_side=Side.ASK, price=price, qty=1)
         for index in range(count)
     ]
+
+
+def spread_arrays(count: int) -> tuple[array, array, int]:
+    bids = array("q", (100 for _ in range(count)))
+    asks = array("q", (101 if index % 2 == 0 else 105 for index in range(count)))
+    return bids, asks, 2
 
 
 def bench_apply_book_updates(events: Iterable[BookLevelEvent]) -> int:
@@ -113,6 +136,48 @@ def bench_full_replay_noop(events: list[BookLevelEvent]) -> int:
         strategy=NoopStrategy(),
     )
     return len(events) + len(result.fills) + len(result.actions)
+
+
+def bench_python_spread_scan(payload) -> int:
+    bids, asks, max_spread = payload
+    count = 0
+    for bid, ask in zip(bids, asks):
+        if bid > 0 and ask > bid and ask - bid <= max_spread:
+            count += 1
+    return len(bids) + count
+
+
+def bench_cython_spread_scan(payload) -> int:
+    strategies, bids, asks, max_spread = payload
+    count = strategies.count_quoteable_spreads(bids, asks, max_spread)
+    return len(bids) + count
+
+
+def bench_compiled_apply_book_updates(payload) -> int:
+    backend_factory, events = payload
+    backend = backend_factory(QueueConfig(optimistic_cancel_probability=0.0))
+    for event in events:
+        backend.apply_market_event(event)
+    return len(events)
+
+
+def bench_compiled_trade_consumes_market(payload) -> int:
+    backend_factory, events = payload
+    backend = backend_factory(QueueConfig())
+    backend.apply_market_event(
+        BookLevelEvent(ts_ns=0, side=Side.BID, price=100, qty=len(events) + 1)
+    )
+    for event in events:
+        backend.apply_market_event(event)
+    return len(events)
+
+
+def bench_compiled_full_replay_noop(payload) -> int:
+    backend_factory, events = payload
+    backend = backend_factory(QueueConfig(optimistic_cancel_probability=0.0))
+    for event in events:
+        backend.apply_market_event(event)
+    return len(events)
 
 
 def bench_merge_streams(
@@ -213,6 +278,39 @@ def run_suite(count: int) -> None:
         bench_merge_streams,
     )
     time_case("parse_sample_files", lambda: count, bench_parse_sample_files)
+    time_case(
+        "python_spread_scan",
+        lambda: spread_arrays(count),
+        bench_python_spread_scan,
+    )
+    strategies = cython_strategy_module()
+    if strategies is None:
+        print("cython_strategy             unavailable")
+    else:
+        time_case(
+            "cython_spread_scan",
+            lambda: (strategies, *spread_arrays(count)),
+            bench_cython_spread_scan,
+        )
+    backend_factory = compiled_backend_factory()
+    if backend_factory is None:
+        print("compiled_backend             unavailable")
+        return
+    time_case(
+        "compiled_pure_updates",
+        lambda: (backend_factory, book_update_events(count)),
+        bench_compiled_apply_book_updates,
+    )
+    time_case(
+        "compiled_trade_consumes",
+        lambda: (backend_factory, trade_events(count)),
+        bench_compiled_trade_consumes_market,
+    )
+    time_case(
+        "compiled_full_noop",
+        lambda: (backend_factory, book_update_events(count)),
+        bench_compiled_full_replay_noop,
+    )
 
 
 def profile_suite(count: int, limit: int) -> None:

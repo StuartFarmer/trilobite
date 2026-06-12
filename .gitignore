@@ -2,5 +2,13 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .DS_Store
+.venv/
+build/
 target/
 crates/*/target/
+.uv-cache/
+.wheels/
+.python-extensions/
+cython/build/
+cython/**/*.c
+cython/**/*.so

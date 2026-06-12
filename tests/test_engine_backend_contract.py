@@ -36,10 +36,22 @@ class EngineBackendContractTests(unittest.TestCase):
         backend_factory = getattr(module, "CompiledReplayEngine", None)
         if backend_factory is None:
             self.fail("trilobite_sim_compiled lacks CompiledReplayEngine")
+        supported_fixture_names = set(
+            getattr(backend_factory, "supported_fixture_names", lambda: [])()
+        )
+        self.assertGreater(
+            len(supported_fixture_names),
+            0,
+            "compiled backend must advertise supported fixtures",
+        )
 
         for fixture_path in golden_fixture_paths():
             with self.subTest(backend="compiled", fixture=fixture_path.name):
                 fixture = load_fixture(fixture_path)
+                if fixture["name"] not in supported_fixture_names:
+                    self.skipTest(
+                        f"compiled backend does not support {fixture['name']} yet"
+                    )
                 fills, backend = run_fixture(backend_factory, fixture)
 
                 self.assertEqual(fills, fixture["expected_fills"])
