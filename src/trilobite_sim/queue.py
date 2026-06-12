@@ -62,6 +62,8 @@ class PriceLevelQueue:
         self.side = side
         self.price = price
         self.chunks: Deque[QueueChunk] = deque()
+        self._market_qty = market_qty
+        self._our_qty = 0
         if market_qty:
             self.chunks.append(QueueChunk(Owner.MARKET, market_qty))
 
@@ -73,19 +75,23 @@ class PriceLevelQueue:
     def visible_market_qty(self) -> int:
         """Return modeled visible market quantity, excluding our orders."""
 
-        return sum(c.qty for c in self.chunks if c.owner is Owner.MARKET)
+        return self._market_qty
 
     def our_qty(self) -> int:
         """Return remaining quantity of our orders at this level."""
 
-        return sum(c.qty for c in self.chunks if c.owner is Owner.US)
+        return self._our_qty
 
     def append_market(self, qty: int) -> None:
         """Append newly observed same-price market liquidity behind the queue."""
 
         if qty <= 0:
             raise ValueError("qty must be positive")
-        self.chunks.append(QueueChunk(Owner.MARKET, qty))
+        if self._our_qty == 0 and self.chunks and self.chunks[-1].owner is Owner.MARKET:
+            self.chunks[-1].qty += qty
+        else:
+            self.chunks.append(QueueChunk(Owner.MARKET, qty))
+        self._market_qty += qty
 
     def insert_our_order(
         self,
@@ -106,11 +112,12 @@ class PriceLevelQueue:
         us_chunk = QueueChunk(Owner.US, qty, order_id)
         if self._has_us_chunk():
             self.chunks.append(us_chunk)
+            self._our_qty += qty
             return
 
-        market_qty = self.visible_market_qty()
-        ahead_qty = int(market_qty * ahead_fraction)
+        ahead_qty = int(self._market_qty * ahead_fraction)
         self._insert_us_after_market_qty(us_chunk, ahead_qty)
+        self._our_qty += qty
 
     def reduce_market(
         self,
@@ -166,6 +173,9 @@ class PriceLevelQueue:
                         maker=True,
                     )
                 )
+                self._our_qty -= take
+            else:
+                self._market_qty -= take
             chunk.qty -= take
             remaining -= take
             if chunk.qty == 0:
@@ -173,7 +183,7 @@ class PriceLevelQueue:
         return fills
 
     def _has_us_chunk(self) -> bool:
-        return any(c.owner is Owner.US for c in self.chunks)
+        return self._our_qty > 0
 
     def _insert_us_after_market_qty(
         self,
@@ -210,19 +220,33 @@ class PriceLevelQueue:
 
     def _remove_market(self, qty: int, *, from_front: bool) -> int:
         remaining = qty
-        while remaining and self.chunks:
+        while remaining and self._market_qty:
             index = self._find_market_index(from_front=from_front)
             if index is None:
                 break
             chunk = self.chunks[index]
             take = min(chunk.qty, remaining)
             chunk.qty -= take
+            self._market_qty -= take
             remaining -= take
             if chunk.qty == 0:
-                del self.chunks[index]
+                if index == 0:
+                    self.chunks.popleft()
+                elif index == len(self.chunks) - 1:
+                    self.chunks.pop()
+                else:
+                    del self.chunks[index]
         return remaining
 
     def _find_market_index(self, *, from_front: bool) -> int | None:
+        if not self.chunks:
+            return None
+        if from_front:
+            if self.chunks[0].owner is Owner.MARKET:
+                return 0
+        elif self.chunks[-1].owner is Owner.MARKET:
+            return len(self.chunks) - 1
+
         if from_front:
             iterator = range(len(self.chunks))
         else:

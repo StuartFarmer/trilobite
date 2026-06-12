@@ -62,14 +62,15 @@ A replay engine applies canonical market events, calls a strategy hook, applies 
 python -m pytest tests/test_replay_loop.py
 ```
 **Acceptance Checks**:
-- [ ] Market events update replay state in timestamp order.
-- [ ] Strategy receives each market event and current state.
-- [ ] Strategy order actions are accepted into the synthetic queue book.
-- [ ] Fills are emitted deterministically from later market events.
+- [x] Market events update replay state in timestamp order.
+- [x] Strategy receives each market event and current state.
+- [x] Strategy order actions are accepted into the synthetic queue book.
+- [x] Fills are emitted deterministically from later market events.
 **Dependencies**:
 D2, D3.
 **Notes**:
 The first strategy can be deliberately simple and deterministic.
+Implemented with `MarketReplayBook`, `OneShotLimitStrategy`, and `run_replay`.
 
 ## D5: Example File Adapters And Merge Iterator
 **Outcome**:
@@ -79,14 +80,16 @@ The provided JSONL order book and CSV trades examples can be parsed into canonic
 python -m pytest tests/test_adapters.py tests/test_merge.py
 ```
 **Acceptance Checks**:
-- [ ] Book snapshots/deltas normalize into book-level events.
-- [ ] Trades normalize into trade events.
-- [ ] The merge iterator preserves chronological order and file-order tie-breaking.
-- [ ] The adapter code is isolated from simulator core logic.
+- [x] Book snapshots/deltas normalize into book-level events.
+- [x] Trades normalize into trade events.
+- [x] The merge iterator preserves chronological order and file-order tie-breaking.
+- [x] The adapter code is isolated from simulator core logic.
 **Dependencies**:
 D2.
 **Notes**:
 This proves the POC can consume the current sample data without making venue-specific assumptions part of the core.
+Implemented in `src/trilobite_sim/adapters.py` and `src/trilobite_sim/merge.py`.
+Covered by `tests/test_adapters.py` and `tests/test_merge.py`.
 
 ## D6: POC Documentation And Usage Example
 **Outcome**:
@@ -96,10 +99,12 @@ The repo documents the POC architecture, assumptions, and a minimal runnable exa
 python examples/replay_poc.py
 ```
 **Acceptance Checks**:
-- [ ] Documentation explains market-data events versus order actions.
-- [ ] Example demonstrates the envisioned strategy loop.
-- [ ] Known limitations and tunable queue assumptions are explicit.
+- [x] Documentation explains market-data events versus order actions.
+- [x] Example demonstrates the envisioned strategy loop.
+- [x] Known limitations and tunable queue assumptions are explicit.
 **Dependencies**:
 D1-D5.
 **Notes**:
 This should be concise enough to guide a later compiled implementation.
+Implemented in `docs/market_replay_simulator_poc.md` and
+`examples/replay_poc.py`. Covered by `tests/test_example.py`.

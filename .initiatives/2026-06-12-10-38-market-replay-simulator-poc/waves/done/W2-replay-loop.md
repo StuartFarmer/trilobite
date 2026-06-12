@@ -1,6 +1,6 @@
 # W2: Replay Loop And Strategy Hook
 
-**Status**: TODO
+**Status**: DONE
 **Entry**:
 Core events and queue mechanics are tested.
 **Exit**:
@@ -16,6 +16,11 @@ D4
 - S2.3-replay-loop-integration.md
 
 ## Exit Criteria
-- [ ] A deterministic toy strategy can insert an order during replay.
-- [ ] Later market events can fill that order through queue mechanics.
-- [ ] Replay tests prove ordering and emitted fill semantics.
+- [x] A deterministic toy strategy can insert an order during replay.
+- [x] Later market events can fill that order through queue mechanics.
+- [x] Replay tests prove ordering and emitted fill semantics.
+
+## Working Notes
+- 2026-06-12: Started W2 execution.
+- 2026-06-12: Implemented `MarketReplayBook`, strategy protocol, and replay runner.
+- 2026-06-12: `PYTHONPATH=src PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests` passes 32 tests.

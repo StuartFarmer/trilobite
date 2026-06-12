@@ -1,0 +1,195 @@
+"""Microbenchmarks for the Python market replay POC."""
+
+from __future__ import annotations
+
+import argparse
+import cProfile
+import io
+import pstats
+import sys
+import time
+from pathlib import Path
+from typing import Callable, Iterable
+
+ROOT = Path(__file__).resolve().parents[1]
+SRC = ROOT / "src"
+if str(SRC) not in sys.path:
+    sys.path.insert(0, str(SRC))
+
+from trilobite_sim.adapters import iter_order_book_file, iter_trade_file
+from trilobite_sim.book import MarketReplayBook, QueueConfig
+from trilobite_sim.events import BookLevelEvent, Side, TradeEvent
+from trilobite_sim.merge import merge_market_streams
+from trilobite_sim.replay import run_replay
+from trilobite_sim.strategy import NoopStrategy
+
+
+def book_update_events(count: int) -> list[BookLevelEvent]:
+    return [
+        BookLevelEvent(
+            ts_ns=index,
+            side=Side.BID,
+            price=100,
+            qty=100 if index % 2 == 0 else 99,
+        )
+        for index in range(count)
+    ]
+
+
+def trade_events(count: int, *, price: int = 100) -> list[TradeEvent]:
+    return [
+        TradeEvent(ts_ns=index, taker_side=Side.ASK, price=price, qty=1)
+        for index in range(count)
+    ]
+
+
+def bench_apply_book_updates(events: Iterable[BookLevelEvent]) -> int:
+    book = MarketReplayBook(QueueConfig(optimistic_cancel_probability=0.0))
+    processed = 0
+    for event in events:
+        book.apply_book_event(event)
+        processed += 1
+    return processed
+
+
+def bench_trade_misses(events: Iterable[TradeEvent]) -> int:
+    book = MarketReplayBook()
+    processed = 0
+    for event in events:
+        book.apply_trade_event(event)
+        processed += 1
+    return processed
+
+
+def bench_trade_consumes_market(events: list[TradeEvent]) -> int:
+    book = MarketReplayBook()
+    book.apply_book_event(
+        BookLevelEvent(ts_ns=0, side=Side.BID, price=100, qty=len(events) + 1)
+    )
+    for event in events:
+        book.apply_trade_event(event)
+    return len(events)
+
+
+def bench_full_replay_noop(events: list[BookLevelEvent]) -> int:
+    book = MarketReplayBook(QueueConfig(optimistic_cancel_probability=0.0))
+    result = run_replay(
+        events,
+        book=book,
+        strategy=NoopStrategy(),
+    )
+    return len(events) + len(result.fills) + len(result.actions)
+
+
+def bench_merge_streams(
+    streams: tuple[list[BookLevelEvent], list[TradeEvent]],
+) -> int:
+    first, second = streams
+    return sum(1 for _ in merge_market_streams(first, second))
+
+
+def bench_parse_sample_files(count: int) -> int:
+    parsed = 0
+    order_book_path = ROOT / "order_book_example.jsonl"
+    trades_path = ROOT / "trades_example.csv"
+    while parsed < count:
+        for _ in iter_order_book_file(order_book_path):
+            parsed += 1
+            if parsed >= count:
+                return parsed
+        for _ in iter_trade_file(trades_path):
+            parsed += 1
+            if parsed >= count:
+                return parsed
+    return parsed
+
+
+def time_case(
+    name: str,
+    setup: Callable[[], object],
+    func: Callable[[object], int],
+) -> float:
+    payload = setup()
+    started = time.perf_counter()
+    processed = func(payload)
+    elapsed = time.perf_counter() - started
+    rate = processed / elapsed if elapsed else float("inf")
+    print(f"{name:28s} {processed:10d} events {elapsed:8.4f}s {rate:12,.0f}/s")
+    return elapsed
+
+
+def run_suite(count: int) -> None:
+    print(f"event_count={count}")
+    time_case(
+        "apply_book_updates",
+        lambda: book_update_events(count),
+        bench_apply_book_updates,
+    )
+    time_case("trade_misses", lambda: trade_events(count), bench_trade_misses)
+    time_case(
+        "trade_consumes_market",
+        lambda: trade_events(count),
+        bench_trade_consumes_market,
+    )
+    time_case(
+        "full_replay_noop",
+        lambda: book_update_events(count),
+        bench_full_replay_noop,
+    )
+    time_case(
+        "merge_streams",
+        lambda: (
+            [
+                BookLevelEvent(
+                    ts_ns=index * 2,
+                    side=Side.BID,
+                    price=100,
+                    qty=100,
+                )
+                for index in range(count // 2)
+            ],
+            [
+                TradeEvent(
+                    ts_ns=index * 2 + 1,
+                    taker_side=Side.ASK,
+                    price=100,
+                    qty=1,
+                )
+                for index in range(count - count // 2)
+            ],
+        ),
+        bench_merge_streams,
+    )
+    time_case("parse_sample_files", lambda: count, bench_parse_sample_files)
+
+
+def profile_suite(count: int, limit: int) -> None:
+    run_suite(count)
+    events = book_update_events(count)
+    profiler = cProfile.Profile()
+    profiler.enable()
+    bench_full_replay_noop(events)
+    profiler.disable()
+    output = io.StringIO()
+    stats = pstats.Stats(profiler, stream=output).strip_dirs().sort_stats("cumtime")
+    stats.print_stats(limit)
+    print()
+    print("profile_case=full_replay_noop")
+    print(output.getvalue())
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--events", type=int, default=200_000)
+    parser.add_argument("--profile", action="store_true")
+    parser.add_argument("--profile-limit", type=int, default=25)
+    args = parser.parse_args()
+
+    if args.profile:
+        profile_suite(args.events, args.profile_limit)
+    else:
+        run_suite(args.events)
+
+
+if __name__ == "__main__":
+    main()

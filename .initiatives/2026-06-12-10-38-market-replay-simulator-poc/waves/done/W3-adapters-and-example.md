@@ -1,6 +1,6 @@
 # W3: Adapters And Runnable Example
 
-**Status**: TODO
+**Status**: DONE
 **Entry**:
 Replay loop works against canonical in-memory events.
 **Exit**:
@@ -17,6 +17,13 @@ D5, D6
 - S3.4-poc-documentation.md
 
 ## Exit Criteria
-- [ ] Adapter tests cover sample JSONL and CSV rows.
-- [ ] Merge tests cover empty streams, ties, and non-overlapping timestamp ranges.
-- [ ] `examples/replay_poc.py` demonstrates the strategy loop clearly.
+- [x] Adapter tests cover sample JSONL and CSV rows.
+- [x] Merge tests cover empty streams, ties, and non-overlapping timestamp ranges.
+- [x] `examples/replay_poc.py` demonstrates the strategy loop clearly.
+
+## Working Notes
+- 2026-06-12: Started W3 execution.
+- 2026-06-12: Completed JSONL/CSV adapters, chronological merge iterator,
+  runnable POC example, and POC architecture documentation.
+- 2026-06-12: Validated W3 with
+  `PYTHONPATH=src PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests`.
