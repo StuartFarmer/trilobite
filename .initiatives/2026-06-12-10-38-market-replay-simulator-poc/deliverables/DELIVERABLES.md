@@ -1,0 +1,100 @@
+# Deliverables
+
+## D1: Minimal Python Simulator Scaffold
+**Outcome**:
+A small, importable Python package and test scaffold exists for the POC.
+**Demo**:
+```bash
+python -m pytest
+```
+**Acceptance Checks**:
+- [ ] Package modules import without side effects.
+- [ ] Test runner discovers and runs the POC test suite.
+**Dependencies**:
+None.
+**Notes**:
+Keep the scaffold intentionally light. The POC is behavioral, not packaging-heavy.
+
+## D2: Canonical Market And Order Event Model
+**Outcome**:
+The simulator has explicit dataclasses/enums for market-data replay events and our order-action events.
+**Demo**:
+```bash
+python -m pytest tests/test_events.py
+```
+**Acceptance Checks**:
+- [ ] Book-level set/delete and trade events are separate from order actions.
+- [ ] Prices, quantities, and timestamps are represented as integers.
+**Dependencies**:
+D1.
+**Notes**:
+This deliverable prevents conflating public market data with strategy order commands.
+
+## D3: Synthetic Queue Mechanics
+**Outcome**:
+A Lobster-inspired price-level queue supports `Market` chunks, `Us` chunks, placement models, cancellation policies, and trade consumption.
+**Demo**:
+```bash
+python -m pytest tests/test_queue.py
+```
+**Acceptance Checks**:
+- [ ] Our orders can be inserted into aggregate market chunks.
+- [ ] Same-price adds append behind existing queue.
+- [ ] Pessimistic reductions remove behind us first.
+- [ ] Optimistic reductions remove ahead of us first.
+- [ ] Trades consume front-first and fill our chunks only when reached.
+- [ ] Partial fills preserve correct residual queue state.
+**Dependencies**:
+D1, D2.
+**Notes**:
+This is the highest-priority deliverable. It should be extremely tight and easy to inspect.
+
+## D4: Market Replay Book And Strategy Loop
+**Outcome**:
+A replay engine applies canonical market events, calls a strategy hook, applies resulting order actions, and emits fills.
+**Demo**:
+```bash
+python -m pytest tests/test_replay_loop.py
+```
+**Acceptance Checks**:
+- [ ] Market events update replay state in timestamp order.
+- [ ] Strategy receives each market event and current state.
+- [ ] Strategy order actions are accepted into the synthetic queue book.
+- [ ] Fills are emitted deterministically from later market events.
+**Dependencies**:
+D2, D3.
+**Notes**:
+The first strategy can be deliberately simple and deterministic.
+
+## D5: Example File Adapters And Merge Iterator
+**Outcome**:
+The provided JSONL order book and CSV trades examples can be parsed into canonical events and merged by normalized timestamp.
+**Demo**:
+```bash
+python -m pytest tests/test_adapters.py tests/test_merge.py
+```
+**Acceptance Checks**:
+- [ ] Book snapshots/deltas normalize into book-level events.
+- [ ] Trades normalize into trade events.
+- [ ] The merge iterator preserves chronological order and file-order tie-breaking.
+- [ ] The adapter code is isolated from simulator core logic.
+**Dependencies**:
+D2.
+**Notes**:
+This proves the POC can consume the current sample data without making venue-specific assumptions part of the core.
+
+## D6: POC Documentation And Usage Example
+**Outcome**:
+The repo documents the POC architecture, assumptions, and a minimal runnable example.
+**Demo**:
+```bash
+python examples/replay_poc.py
+```
+**Acceptance Checks**:
+- [ ] Documentation explains market-data events versus order actions.
+- [ ] Example demonstrates the envisioned strategy loop.
+- [ ] Known limitations and tunable queue assumptions are explicit.
+**Dependencies**:
+D1-D5.
+**Notes**:
+This should be concise enough to guide a later compiled implementation.
