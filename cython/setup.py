@@ -20,6 +20,7 @@ extensions = [
     Extension(
         "trilobite_sim_cython.queue_backend",
         [str(ROOT / "trilobite_sim_cython" / "queue_backend.pyx")],
+        language="c++",
     ),
 ]
 

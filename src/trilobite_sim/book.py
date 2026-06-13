@@ -9,6 +9,7 @@ from trilobite_sim.events import (
     BookLevelEvent,
     FillEvent,
     LimitOrderAction,
+    MarketOrderAction,
     Side,
     TradeEvent,
 )
@@ -170,6 +171,40 @@ class MarketReplayBook:
             ahead_fraction=self.config.placement_ahead_fraction,
         )
 
+    def apply_market_order(self, action: MarketOrderAction) -> list[FillEvent]:
+        remaining = action.qty
+        fills: list[FillEvent] = []
+        resting_side = Side.ASK if action.side is Side.BID else Side.BID
+        levels = self._levels(resting_side)
+
+        while remaining:
+            price = self._best_price(resting_side)
+            if price is None:
+                break
+            state = levels[price]
+            take = min(remaining, state.total_qty())
+            if take == 0:
+                levels.pop(price, None)
+                continue
+
+            fills.append(
+                FillEvent(
+                    ts_ns=action.ts_ns,
+                    order_id=action.order_id,
+                    side=action.side,
+                    price=price,
+                    qty=take,
+                    maker=False,
+                )
+            )
+            fills.extend(self._consume_level(state, qty=take, ts_ns=action.ts_ns))
+            remaining -= take
+
+            if state.total_qty() == 0:
+                levels.pop(price, None)
+
+        return fills
+
     def snapshot(self, side: Side, price: int) -> tuple[tuple[str, int, int | None], ...]:
         state = self._levels(side).get(price)
         if state is None:
@@ -180,3 +215,20 @@ class MarketReplayBook:
         if side is Side.BID:
             return self._bids
         return self._asks
+
+    def _best_price(self, side: Side) -> int | None:
+        if side is Side.BID:
+            return self.best_bid()
+        return self.best_ask()
+
+    def _consume_level(
+        self,
+        state: BookLevelState,
+        *,
+        qty: int,
+        ts_ns: int,
+    ) -> list[FillEvent]:
+        if state.queue is not None:
+            return state.queue.consume_trade(qty=qty, ts_ns=ts_ns)
+        state.market_qty = max(0, state.market_qty - qty)
+        return []

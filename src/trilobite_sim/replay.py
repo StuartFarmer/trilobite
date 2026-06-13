@@ -10,6 +10,7 @@ from trilobite_sim.events import (
     BookLevelEvent,
     FillEvent,
     LimitOrderAction,
+    MarketOrderAction,
     MarketEvent,
     OrderAction,
     TradeEvent,
@@ -62,4 +63,6 @@ def _apply_order_action(
     if isinstance(action, LimitOrderAction):
         book.apply_limit_order(action)
         return []
+    if isinstance(action, MarketOrderAction):
+        return book.apply_market_order(action)
     raise NotImplementedError(f"unsupported order action: {action!r}")

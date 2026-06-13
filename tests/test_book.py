@@ -5,6 +5,7 @@ from trilobite_sim.events import (
     BookAction,
     BookLevelEvent,
     LimitOrderAction,
+    MarketOrderAction,
     Side,
     TradeEvent,
 )
@@ -167,6 +168,69 @@ class MarketReplayBookTests(unittest.TestCase):
             (
                 ("us", 1, 1),
                 ("market", 10, None),
+            ),
+        )
+
+    def test_market_buy_consumes_best_asks_as_taker(self):
+        book = MarketReplayBook()
+        book.apply_book_event(
+            BookLevelEvent(ts_ns=1, side=Side.ASK, price=101, qty=4)
+        )
+        book.apply_book_event(
+            BookLevelEvent(ts_ns=1, side=Side.ASK, price=102, qty=5)
+        )
+
+        fills = book.apply_market_order(
+            MarketOrderAction(ts_ns=2, order_id=7, side=Side.BID, qty=6)
+        )
+
+        self.assertEqual(
+            [
+                (fill.order_id, fill.side, fill.price, fill.qty, fill.maker)
+                for fill in fills
+            ],
+            [
+                (7, Side.BID, 101, 4, False),
+                (7, Side.BID, 102, 2, False),
+            ],
+        )
+        self.assertEqual(book.snapshot(Side.ASK, 101), ())
+        self.assertEqual(book.snapshot(Side.ASK, 102), (("market", 3, None),))
+
+    def test_market_sell_can_hit_our_resting_bid(self):
+        book = MarketReplayBook(QueueConfig(placement_ahead_fraction=0.0))
+        book.apply_book_event(
+            BookLevelEvent(ts_ns=1, side=Side.BID, price=100, qty=5)
+        )
+        book.apply_limit_order(
+            LimitOrderAction(
+                ts_ns=2,
+                order_id=1,
+                side=Side.BID,
+                price=100,
+                qty=3,
+            )
+        )
+
+        fills = book.apply_market_order(
+            MarketOrderAction(ts_ns=3, order_id=2, side=Side.ASK, qty=2)
+        )
+
+        self.assertEqual(
+            [
+                (fill.order_id, fill.side, fill.price, fill.qty, fill.maker)
+                for fill in fills
+            ],
+            [
+                (2, Side.ASK, 100, 2, False),
+                (1, Side.BID, 100, 2, True),
+            ],
+        )
+        self.assertEqual(
+            book.snapshot(Side.BID, 100),
+            (
+                ("us", 1, 1),
+                ("market", 5, None),
             ),
         )
 

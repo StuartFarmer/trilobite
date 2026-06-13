@@ -1,6 +1,6 @@
 # W2: Typed Queue Chunk Storage
 
-**Status**: todo
+**Status**: done
 **Parallelization**: Sequential
 
 ## Goal
@@ -18,3 +18,11 @@ storage while preserving snapshots and compatibility APIs.
 - Optimized batch path avoids front `del list[0]` in the hot consume loop.
 - Benchmark shows whether typed storage improved fill-heavy replay.
 
+## Validation
+- `PYTHONPATH=src:cython PYTHONDONTWRITEBYTECODE=1 python3 -m unittest tests.test_cython_queue tests.test_cython_backend_contract`
+- `PYTHONPATH=src:cython PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests`
+- `PYTHONPATH=src:cython PYTHONDONTWRITEBYTECODE=1 python3 benchmarks/replay_perf.py --events 100000`
+
+## Benchmark Note
+- `cython_queue_batch_hot`: 149,997 counted events in 0.0277s, about 5.42M
+  events/sec.

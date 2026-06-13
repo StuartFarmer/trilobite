@@ -1,6 +1,6 @@
 # W3: Reference Equality Harness
 
-**Status**: todo
+**Status**: done
 **Parallelization**: Sequential
 
 ## Goal
@@ -18,3 +18,6 @@ batch replay across representative market/action streams.
 - Generated deterministic streams compare fill columns against Python reference.
 - Unsupported actions/events fail clearly.
 
+## Validation
+- `PYTHONPATH=src:cython PYTHONDONTWRITEBYTECODE=1 python3 -m unittest tests.test_cython_event_batch tests.test_cython_backend_contract tests.test_cython_queue`
+- `PYTHONPATH=src PYTHONDONTWRITEBYTECODE=1 python3 -m unittest tests.test_cython_event_batch`

@@ -11,4 +11,5 @@ crates/*/target/
 .python-extensions/
 cython/build/
 cython/**/*.c
+cython/**/*.cpp
 cython/**/*.so

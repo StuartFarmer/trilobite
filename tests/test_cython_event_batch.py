@@ -3,14 +3,20 @@ from array import array
 
 from trilobite_sim.cython_events import (
     ACTION_LIMIT,
+    ACTION_MARKET,
     CythonEventBatch,
+    CythonFillBatch,
     CythonOrderActionBatch,
+    CythonReplayResultBatch,
     KIND_BOOK,
+    KIND_BOOK_DELETE,
     KIND_TRADE,
     SIDE_ASK,
     SIDE_BID,
+    actions_from_cython_batch,
     decode_side,
     encode_side,
+    fills_to_cython_batch,
     market_events_to_cython_batch,
     order_actions_to_cython_batch,
 )
@@ -18,7 +24,16 @@ from trilobite_sim.cython_reference import (
     ACTION_QUOTE_BID,
     run_quoteable_spread_reference,
 )
-from trilobite_sim.events import BookLevelEvent, LimitOrderAction, Side, TradeEvent
+from trilobite_sim.events import (
+    BookAction,
+    BookLevelEvent,
+    CancelOrderAction,
+    FillEvent,
+    LimitOrderAction,
+    MarketOrderAction,
+    Side,
+    TradeEvent,
+)
 
 
 class CythonEventBatchTests(unittest.TestCase):
@@ -54,16 +69,23 @@ class CythonEventBatchTests(unittest.TestCase):
         batch = market_events_to_cython_batch(
             [
                 BookLevelEvent(ts_ns=1, side=Side.BID, price=100, qty=10),
+                BookLevelEvent(
+                    ts_ns=2,
+                    side=Side.BID,
+                    price=100,
+                    qty=0,
+                    action=BookAction.DELETE,
+                ),
                 TradeEvent(ts_ns=2, taker_side=Side.ASK, price=100, qty=3),
             ]
         )
 
-        self.assertEqual(len(batch), 2)
-        self.assertEqual(batch.ts_ns.tolist(), [1, 2])
-        self.assertEqual(batch.kind.tolist(), [KIND_BOOK, KIND_TRADE])
-        self.assertEqual(batch.side.tolist(), [SIDE_BID, SIDE_ASK])
-        self.assertEqual(batch.price.tolist(), [100, 100])
-        self.assertEqual(batch.qty.tolist(), [10, 3])
+        self.assertEqual(len(batch), 3)
+        self.assertEqual(batch.ts_ns.tolist(), [1, 2, 2])
+        self.assertEqual(batch.kind.tolist(), [KIND_BOOK, KIND_BOOK_DELETE, KIND_TRADE])
+        self.assertEqual(batch.side.tolist(), [SIDE_BID, SIDE_BID, SIDE_ASK])
+        self.assertEqual(batch.price.tolist(), [100, 100, 100])
+        self.assertEqual(batch.qty.tolist(), [10, 0, 3])
 
     def test_adapter_supports_empty_input(self):
         batch = market_events_to_cython_batch([])
@@ -106,6 +128,140 @@ class CythonEventBatchTests(unittest.TestCase):
         self.assertEqual(batch.side.tolist(), [SIDE_BID])
         self.assertEqual(batch.price.tolist(), [100])
         self.assertEqual(batch.qty.tolist(), [5])
+
+    def test_order_action_adapter_converts_market_actions(self):
+        batch = order_actions_to_cython_batch(
+            [
+                MarketOrderAction(
+                    ts_ns=3,
+                    order_id=11,
+                    side=Side.ASK,
+                    qty=6,
+                )
+            ]
+        )
+
+        self.assertEqual(len(batch), 1)
+        self.assertEqual(batch.ts_ns.tolist(), [3])
+        self.assertEqual(batch.kind.tolist(), [ACTION_MARKET])
+        self.assertEqual(batch.order_id.tolist(), [11])
+        self.assertEqual(batch.side.tolist(), [SIDE_ASK])
+        self.assertEqual(batch.price.tolist(), [0])
+        self.assertEqual(batch.qty.tolist(), [6])
+
+    def test_order_action_adapter_rejects_cancel_actions(self):
+        with self.assertRaisesRegex(TypeError, "unsupported order action"):
+            order_actions_to_cython_batch(
+                [CancelOrderAction(ts_ns=4, order_id=11)]
+            )
+
+    def test_action_batch_materializes_limit_and_market_actions(self):
+        batch = CythonOrderActionBatch(
+            ts_ns=array("q", [1, 2]),
+            kind=array("q", [ACTION_LIMIT, ACTION_MARKET]),
+            order_id=array("q", [10, 11]),
+            side=array("q", [SIDE_BID, SIDE_ASK]),
+            price=array("q", [100, 0]),
+            qty=array("q", [5, 6]),
+        )
+
+        self.assertEqual(
+            actions_from_cython_batch(batch),
+            (
+                LimitOrderAction(
+                    ts_ns=1,
+                    order_id=10,
+                    side=Side.BID,
+                    price=100,
+                    qty=5,
+                ),
+                MarketOrderAction(
+                    ts_ns=2,
+                    order_id=11,
+                    side=Side.ASK,
+                    qty=6,
+                ),
+            ),
+        )
+
+    def test_fill_batch_rejects_mismatched_lengths(self):
+        with self.assertRaisesRegex(ValueError, "matching lengths"):
+            CythonFillBatch(
+                ts_ns=array("q", [1]),
+                order_id=array("q"),
+                side=array("q"),
+                price=array("q"),
+                qty=array("q"),
+                maker=array("q"),
+            )
+
+    def test_fill_batch_rejects_non_int_arrays(self):
+        with self.assertRaisesRegex(TypeError, "array\\('q'\\)"):
+            CythonFillBatch(
+                ts_ns=array("i"),
+                order_id=array("q"),
+                side=array("q"),
+                price=array("q"),
+                qty=array("q"),
+                maker=array("q"),
+            )
+
+    def test_fill_batch_materializes_fill_events(self):
+        batch = CythonFillBatch(
+            ts_ns=array("q", [3, 4]),
+            order_id=array("q", [10, 11]),
+            side=array("q", [SIDE_BID, SIDE_ASK]),
+            price=array("q", [100, 101]),
+            qty=array("q", [5, 6]),
+            maker=array("q", [1, 0]),
+        )
+
+        self.assertEqual(
+            batch.to_fill_events(),
+            (
+                FillEvent(
+                    ts_ns=3,
+                    order_id=10,
+                    side=Side.BID,
+                    price=100,
+                    qty=5,
+                    maker=True,
+                ),
+                FillEvent(
+                    ts_ns=4,
+                    order_id=11,
+                    side=Side.ASK,
+                    price=101,
+                    qty=6,
+                    maker=False,
+                ),
+            ),
+        )
+
+    def test_fill_adapter_converts_python_fills(self):
+        batch = fills_to_cython_batch(
+            [
+                FillEvent(
+                    ts_ns=3,
+                    order_id=10,
+                    side=Side.BID,
+                    price=100,
+                    qty=5,
+                    maker=True,
+                )
+            ]
+        )
+
+        self.assertEqual(batch.rows(), ((3, 10, SIDE_BID, 100, 5, 1),))
+
+    def test_replay_result_batch_groups_actions_and_fills(self):
+        result = CythonReplayResultBatch(
+            actions=CythonOrderActionBatch.empty(),
+            fills=CythonFillBatch.empty(),
+        )
+
+        self.assertEqual(len(result.actions), 0)
+        self.assertEqual(len(result.fills), 0)
 
     def test_reference_loop_emits_quoteable_spread_actions(self):
         batch = market_events_to_cython_batch(

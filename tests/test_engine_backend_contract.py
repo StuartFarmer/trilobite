@@ -9,6 +9,7 @@ from trilobite_sim.events import (
     BookAction,
     BookLevelEvent,
     LimitOrderAction,
+    MarketOrderAction,
     Side,
     TradeEvent,
 )
@@ -26,6 +27,43 @@ class EngineBackendContractTests(unittest.TestCase):
 
                 self.assertEqual(fills, fixture["expected_fills"])
                 assert_snapshots(self, backend, fixture)
+
+    def test_python_backend_applies_market_order_actions(self):
+        backend = PythonReplayEngine()
+        backend.apply_market_event(
+            BookLevelEvent(ts_ns=1, side=Side.ASK, price=101, qty=4)
+        )
+        backend.apply_market_event(
+            BookLevelEvent(ts_ns=1, side=Side.ASK, price=102, qty=5)
+        )
+
+        fills = backend.apply_order_action(
+            MarketOrderAction(ts_ns=2, order_id=7, side=Side.BID, qty=6)
+        )
+
+        self.assertEqual(
+            [normalize_fill(fill) for fill in fills],
+            [
+                {
+                    "ts_ns": 2,
+                    "order_id": 7,
+                    "side": "bid",
+                    "price": 101,
+                    "qty": 4,
+                    "maker": False,
+                },
+                {
+                    "ts_ns": 2,
+                    "order_id": 7,
+                    "side": "bid",
+                    "price": 102,
+                    "qty": 2,
+                    "maker": False,
+                },
+            ],
+        )
+        self.assertEqual(backend.snapshot(Side.ASK, 101), ())
+        self.assertEqual(backend.snapshot(Side.ASK, 102), (("market", 3, None),))
 
     def test_optional_compiled_backend_skip_or_match(self):
         try:

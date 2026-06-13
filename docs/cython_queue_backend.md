@@ -18,6 +18,7 @@ It exposes:
 CythonPriceLevelQueue
 CythonReplayEngine
 run_queue_replay_batches
+run_one_shot_limit_replay_batches
 ```
 
 `CythonReplayEngine` mirrors the Python backend contract:
@@ -40,7 +41,7 @@ UV_CACHE_DIR=../.uv-cache uv run --with cython --with setuptools \
   python setup.py build_ext --inplace
 ```
 
-Generated `.c`, `.so`, and build artifacts are ignored.
+Generated `.c`, `.cpp`, `.so`, and build artifacts are ignored.
 
 ## Validation
 
@@ -84,6 +85,10 @@ maker fills
 snapshots
 ```
 
+For typed batch rows, explicit book deletes are encoded separately from book
+sets so the optimized path can replay fixture delete behavior without falling
+back to object events.
+
 Supported golden fixtures currently include:
 
 ```text
@@ -110,8 +115,50 @@ fill_qty
 fill_maker
 ```
 
-This is the path intended for throughput experiments. The object-step backend
-exists for parity and gradual integration.
+This is the path intended for throughput experiments. It now bypasses
+`FillEvent` allocation in the hot trade-consumption loop and writes primitive
+fill columns directly.
+
+## Implementation Shape
+
+There are three lanes:
+
+```text
+Python reference:
+  PythonReplayEngine -> MarketReplayBook -> PriceLevelQueue
+
+Cython compatibility:
+  CythonReplayEngine object methods -> list[FillEvent]
+
+Cython hot path:
+  run_queue_replay_batches -> typed queue chunks -> primitive fill arrays
+
+Cython end-to-end typed loop:
+  typed market rows -> compiled strategy policy -> typed actions/fills
+```
+
+`CythonPriceLevelQueue` stores queue chunks in typed C++ vectors and uses a head
+cursor for front consumption. Snapshots and object-step methods remain available
+for tests and gradual integration.
+
+## End-To-End Typed Loop
+
+`run_one_shot_limit_replay_batches` is the first full typed replay-loop surface.
+It consumes market event columns, applies each market event to the Cython book,
+emits one compiled limit action at the triggering event timestamp, applies that
+action, and returns primitive action/fill columns.
+
+This mirrors the Python `run_replay` order for the supported policy:
+
+```text
+apply market event
+strategy emits action, if any
+apply action
+```
+
+The current compiled policy is intentionally narrow: one-shot limit order only.
+Arbitrary Python callback strategies still belong to the Python object loop or
+the Cython object compatibility lane.
 
 ## Benchmark Snapshot
 
@@ -125,9 +172,11 @@ PYTHONPATH=src:cython PYTHONDONTWRITEBYTECODE=1 \
 Representative local queue cases:
 
 ```text
-python_queue_object   ~1.10M/s
-cython_queue_object   ~1.57M/s
-cython_queue_batch    ~1.55M/s
+python_queue_object      ~1.14M/s
+cython_queue_object      ~1.64M/s
+python_replay_oneshot    ~1.11M/s
+cython_queue_batch_hot   ~5.45M/s
+cython_replay_oneshot_hot ~5.47M/s
 ```
 
 These are synthetic smoke numbers. They are useful for boundary comparison, not

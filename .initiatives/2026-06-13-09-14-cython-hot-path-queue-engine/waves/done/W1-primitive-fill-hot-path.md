@@ -1,6 +1,6 @@
 # W1: Primitive Fill Hot Path
 
-**Status**: todo
+**Status**: done
 **Parallelization**: Sequential
 
 ## Goal
@@ -18,3 +18,7 @@ keeping the object backend unchanged.
 - Existing Cython object backend tests still pass.
 - Benchmark suite includes an optimized batch line.
 
+## Validation
+- `PYTHONPATH=src:cython PYTHONDONTWRITEBYTECODE=1 python3 -m unittest tests.test_cython_backend_contract tests.test_cython_queue`
+- `PYTHONPATH=src:cython PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests`
+- `PYTHONPATH=src:cython PYTHONDONTWRITEBYTECODE=1 python3 benchmarks/replay_perf.py --events 100000`

@@ -1,6 +1,6 @@
 # W4: Benchmark And Integration Notes
 
-**Status**: todo
+**Status**: done
 **Parallelization**: Sequential
 
 ## Goal
@@ -18,3 +18,6 @@ for the next strategy-runner step.
 - Docs explain which path is reference, compatibility, and hot path.
 - Full relevant test suite passes.
 
+## Validation
+- `PYTHONPATH=src:cython PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests`
+- `PYTHONPATH=src:cython PYTHONDONTWRITEBYTECODE=1 python3 benchmarks/replay_perf.py --events 100000`

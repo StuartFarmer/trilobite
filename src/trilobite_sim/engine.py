@@ -9,6 +9,7 @@ from trilobite_sim.events import (
     BookLevelEvent,
     FillEvent,
     LimitOrderAction,
+    MarketOrderAction,
     MarketEvent,
     OrderAction,
     Side,
@@ -50,6 +51,8 @@ class PythonReplayEngine:
         if isinstance(action, LimitOrderAction):
             self.book.apply_limit_order(action)
             return []
+        if isinstance(action, MarketOrderAction):
+            return self.book.apply_market_order(action)
         raise NotImplementedError(f"unsupported order action: {action!r}")
 
     def snapshot(self, side: Side, price: int) -> Snapshot:

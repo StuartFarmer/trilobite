@@ -20,6 +20,7 @@ if str(SRC) not in sys.path:
 from trilobite_sim.adapters import iter_order_book_file, iter_trade_file
 from trilobite_sim.book import MarketReplayBook, QueueConfig
 from trilobite_sim.cython_events import (
+    SIDE_BID,
     market_events_to_cython_batch,
     order_actions_to_cython_batch,
 )
@@ -28,7 +29,7 @@ from trilobite_sim.engine import PythonReplayEngine
 from trilobite_sim.events import BookLevelEvent, LimitOrderAction, Side, TradeEvent
 from trilobite_sim.merge import merge_market_streams
 from trilobite_sim.replay import run_replay
-from trilobite_sim.strategy import NoopStrategy
+from trilobite_sim.strategy import NoopStrategy, OneShotLimitStrategy
 
 
 def compiled_backend_factory():
@@ -204,6 +205,20 @@ def bench_full_replay_noop(events: list[BookLevelEvent]) -> int:
     return len(events) + len(result.fills) + len(result.actions)
 
 
+def bench_python_replay_oneshot(events: list[BookLevelEvent | TradeEvent]) -> int:
+    result = run_replay(
+        events,
+        book=MarketReplayBook(QueueConfig(placement_ahead_fraction=0.5)),
+        strategy=OneShotLimitStrategy(
+            order_id=1,
+            side=Side.BID,
+            price=100,
+            qty=len(events),
+        ),
+    )
+    return len(events) + len(result.fills) + len(result.actions)
+
+
 def bench_python_spread_scan(payload) -> int:
     bids, asks, max_spread = payload
     count = 0
@@ -295,6 +310,24 @@ def bench_cython_queue_batch(payload) -> int:
         0.0,
     )
     return len(market_batch) + len(action_batch) + len(out[0])
+
+
+def bench_cython_one_shot_replay(payload) -> int:
+    queue_backend, market_batch, order_qty = payload
+    actions, fills = queue_backend.run_one_shot_limit_replay_batches(
+        market_batch.ts_ns,
+        market_batch.kind,
+        market_batch.side,
+        market_batch.price,
+        market_batch.qty,
+        1,
+        SIDE_BID,
+        100,
+        order_qty,
+        0.5,
+        0.0,
+    )
+    return len(market_batch) + len(actions[0]) + len(fills[0])
 
 
 def bench_compiled_apply_book_updates(payload) -> int:
@@ -461,6 +494,11 @@ def run_suite(count: int) -> None:
         lambda: queue_replay_payload(count),
         bench_python_queue_object_steps,
     )
+    time_case(
+        "python_replay_oneshot",
+        lambda: queue_replay_payload(count)[0],
+        bench_python_replay_oneshot,
+    )
     queue_backend = cython_queue_backend_module()
     if queue_backend is None:
         print("cython_queue_backend        unavailable")
@@ -474,9 +512,14 @@ def run_suite(count: int) -> None:
         market_batch = market_events_to_cython_batch(events)
         action_batch = order_actions_to_cython_batch(actions)
         time_case(
-            "cython_queue_batch",
+            "cython_queue_batch_hot",
             lambda: (queue_backend, market_batch, action_batch),
             bench_cython_queue_batch,
+        )
+        time_case(
+            "cython_replay_oneshot_hot",
+            lambda: (queue_backend, market_batch, len(events)),
+            bench_cython_one_shot_replay,
         )
     backend_factory = compiled_backend_factory()
     if backend_factory is None:

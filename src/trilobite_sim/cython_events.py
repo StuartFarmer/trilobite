@@ -7,8 +7,11 @@ from dataclasses import dataclass
 from typing import Iterable
 
 from trilobite_sim.events import (
+    BookAction,
     BookLevelEvent,
+    FillEvent,
     LimitOrderAction,
+    MarketOrderAction,
     MarketEvent,
     OrderAction,
     Side,
@@ -18,7 +21,9 @@ from trilobite_sim.events import (
 
 KIND_BOOK = 1
 KIND_TRADE = 2
+KIND_BOOK_DELETE = 3
 ACTION_LIMIT = 1
+ACTION_MARKET = 2
 
 SIDE_BID = 1
 SIDE_ASK = 2
@@ -122,6 +127,69 @@ class CythonOrderActionBatch:
         )
 
 
+@dataclass(frozen=True, slots=True)
+class CythonFillBatch:
+    """Columnar fill batch backed by memoryview-compatible arrays."""
+
+    ts_ns: array
+    order_id: array
+    side: array
+    price: array
+    qty: array
+    maker: array
+
+    def __post_init__(self) -> None:
+        _validate_int_arrays(
+            "fill batch",
+            (
+                ("ts_ns", self.ts_ns),
+                ("order_id", self.order_id),
+                ("side", self.side),
+                ("price", self.price),
+                ("qty", self.qty),
+                ("maker", self.maker),
+            ),
+        )
+
+    def __len__(self) -> int:
+        return len(self.ts_ns)
+
+    @classmethod
+    def empty(cls) -> "CythonFillBatch":
+        return cls(
+            ts_ns=_int_array(),
+            order_id=_int_array(),
+            side=_int_array(),
+            price=_int_array(),
+            qty=_int_array(),
+            maker=_int_array(),
+        )
+
+    def rows(self) -> tuple[tuple[int, int, int, int, int, int], ...]:
+        return tuple(zip(self.ts_ns, self.order_id, self.side, self.price, self.qty, self.maker))
+
+    def to_fill_events(self) -> tuple[FillEvent, ...]:
+        return tuple(
+            FillEvent(
+                ts_ns=ts_ns,
+                order_id=order_id,
+                side=decode_side(side),
+                price=price,
+                qty=qty,
+                maker=bool(maker),
+            )
+            for ts_ns, order_id, side, price, qty, maker in self.rows()
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class CythonReplayResultBatch:
+    """Typed replay result containing primitive action and fill columns."""
+
+    actions: CythonOrderActionBatch
+    fills: CythonFillBatch
+
+
 def market_events_to_cython_batch(events: Iterable[MarketEvent]) -> CythonEventBatch:
     """Convert canonical market events into a typed Cython event batch."""
 
@@ -129,7 +197,11 @@ def market_events_to_cython_batch(events: Iterable[MarketEvent]) -> CythonEventB
     for event in events:
         if isinstance(event, BookLevelEvent):
             batch.ts_ns.append(event.ts_ns)
-            batch.kind.append(KIND_BOOK)
+            batch.kind.append(
+                KIND_BOOK_DELETE
+                if event.action is BookAction.DELETE
+                else KIND_BOOK
+            )
             batch.side.append(encode_side(event.side))
             batch.price.append(event.price)
             batch.qty.append(event.qty)
@@ -160,8 +232,69 @@ def order_actions_to_cython_batch(
             batch.price.append(action.price)
             batch.qty.append(action.qty)
             continue
+        if isinstance(action, MarketOrderAction):
+            batch.ts_ns.append(action.ts_ns)
+            batch.kind.append(ACTION_MARKET)
+            batch.order_id.append(action.order_id)
+            batch.side.append(encode_side(action.side))
+            batch.price.append(0)
+            batch.qty.append(action.qty)
+            continue
         raise TypeError(f"unsupported order action: {action!r}")
     return batch
+
+
+def fills_to_cython_batch(fills: Iterable[FillEvent]) -> CythonFillBatch:
+    """Convert canonical fill events into a typed Cython fill batch."""
+
+    batch = CythonFillBatch.empty()
+    for fill in fills:
+        batch.ts_ns.append(fill.ts_ns)
+        batch.order_id.append(fill.order_id)
+        batch.side.append(encode_side(fill.side))
+        batch.price.append(fill.price)
+        batch.qty.append(fill.qty)
+        batch.maker.append(1 if fill.maker else 0)
+    return batch
+
+
+def actions_from_cython_batch(
+    batch: CythonOrderActionBatch,
+) -> tuple[OrderAction, ...]:
+    """Materialize typed action rows into canonical Python action objects."""
+
+    actions: list[OrderAction] = []
+    for ts_ns, kind, order_id, side, price, qty in zip(
+        batch.ts_ns,
+        batch.kind,
+        batch.order_id,
+        batch.side,
+        batch.price,
+        batch.qty,
+    ):
+        if kind == ACTION_LIMIT:
+            actions.append(
+                LimitOrderAction(
+                    ts_ns=ts_ns,
+                    order_id=order_id,
+                    side=decode_side(side),
+                    price=price,
+                    qty=qty,
+                )
+            )
+            continue
+        if kind == ACTION_MARKET:
+            actions.append(
+                MarketOrderAction(
+                    ts_ns=ts_ns,
+                    order_id=order_id,
+                    side=decode_side(side),
+                    qty=qty,
+                )
+            )
+            continue
+        raise ValueError(f"unsupported action kind: {kind!r}")
+    return tuple(actions)
 
 
 def encode_side(side: Side) -> int:
@@ -182,3 +315,17 @@ def decode_side(side: int) -> Side:
 
 def _int_array(values: Iterable[int] = ()) -> array:
     return array(_INT_ARRAY_CODE, values)
+
+
+def _validate_int_arrays(
+    label: str,
+    fields: tuple[tuple[str, array], ...],
+) -> None:
+    lengths = {len(field) for _, field in fields}
+    if len(lengths) != 1:
+        raise ValueError(f"{label} fields must have matching lengths")
+    for name, field in fields:
+        if not isinstance(field, array):
+            raise TypeError(f"{name} must be an array")
+        if field.typecode != _INT_ARRAY_CODE:
+            raise TypeError(f"{name} must use array('{_INT_ARRAY_CODE}')")

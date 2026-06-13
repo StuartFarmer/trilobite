@@ -6,6 +6,7 @@ try:
     from trilobite_sim_cython.queue_backend import (
         CythonPriceLevelQueue,
         CythonReplayEngine,
+        run_one_shot_limit_replay_batches,
     )
     from trilobite_sim_cython.strategies import (
         CythonOneShotLimitStrategy,
@@ -23,6 +24,7 @@ __all__ = [
     "CythonReplayEngine",
     "CythonOneShotLimitStrategy",
     "count_quoteable_spreads",
+    "run_one_shot_limit_replay_batches",
     "run_quoteable_spread_loop",
     "should_quote_spread",
 ]
