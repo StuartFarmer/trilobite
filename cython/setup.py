@@ -12,7 +12,15 @@ extensions = [
     Extension(
         "trilobite_sim_cython.strategies",
         [str(ROOT / "trilobite_sim_cython" / "strategies.pyx")],
-    )
+    ),
+    Extension(
+        "trilobite_sim_cython.typed_replay",
+        [str(ROOT / "trilobite_sim_cython" / "typed_replay.pyx")],
+    ),
+    Extension(
+        "trilobite_sim_cython.queue_backend",
+        [str(ROOT / "trilobite_sim_cython" / "queue_backend.pyx")],
+    ),
 ]
 
 setup(

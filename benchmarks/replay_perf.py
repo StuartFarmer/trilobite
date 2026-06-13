@@ -19,6 +19,12 @@ if str(SRC) not in sys.path:
 
 from trilobite_sim.adapters import iter_order_book_file, iter_trade_file
 from trilobite_sim.book import MarketReplayBook, QueueConfig
+from trilobite_sim.cython_events import (
+    market_events_to_cython_batch,
+    order_actions_to_cython_batch,
+)
+from trilobite_sim.cython_reference import run_quoteable_spread_reference
+from trilobite_sim.engine import PythonReplayEngine
 from trilobite_sim.events import BookLevelEvent, LimitOrderAction, Side, TradeEvent
 from trilobite_sim.merge import merge_market_streams
 from trilobite_sim.replay import run_replay
@@ -39,6 +45,22 @@ def cython_strategy_module():
     except ImportError:
         return None
     return strategies
+
+
+def cython_typed_replay_module():
+    try:
+        from trilobite_sim_cython import typed_replay
+    except ImportError:
+        return None
+    return typed_replay
+
+
+def cython_queue_backend_module():
+    try:
+        from trilobite_sim_cython import queue_backend
+    except ImportError:
+        return None
+    return queue_backend
 
 
 def book_update_events(count: int) -> list[BookLevelEvent]:
@@ -64,6 +86,50 @@ def spread_arrays(count: int) -> tuple[array, array, int]:
     bids = array("q", (100 for _ in range(count)))
     asks = array("q", (101 if index % 2 == 0 else 105 for index in range(count)))
     return bids, asks, 2
+
+
+def quoteable_market_events(count: int) -> list[BookLevelEvent]:
+    events: list[BookLevelEvent] = []
+    for index in range(count):
+        if index % 2 == 0:
+            events.append(
+                BookLevelEvent(
+                    ts_ns=index,
+                    side=Side.BID,
+                    price=100 + (index % 4),
+                    qty=10,
+                )
+            )
+        else:
+            events.append(
+                BookLevelEvent(
+                    ts_ns=index,
+                    side=Side.ASK,
+                    price=102 + (index % 4),
+                    qty=10,
+                )
+            )
+    return events
+
+
+def queue_replay_payload(count: int):
+    events: list[BookLevelEvent | TradeEvent] = [
+        BookLevelEvent(ts_ns=0, side=Side.BID, price=100, qty=count + 10)
+    ]
+    actions = [
+        LimitOrderAction(
+            ts_ns=1,
+            order_id=1,
+            side=Side.BID,
+            price=100,
+            qty=count,
+        )
+    ]
+    events.extend(
+        TradeEvent(ts_ns=index + 2, taker_side=Side.ASK, price=100, qty=1)
+        for index in range(count)
+    )
+    return events, actions
 
 
 def bench_apply_book_updates(events: Iterable[BookLevelEvent]) -> int:
@@ -151,6 +217,84 @@ def bench_cython_spread_scan(payload) -> int:
     strategies, bids, asks, max_spread = payload
     count = strategies.count_quoteable_spreads(bids, asks, max_spread)
     return len(bids) + count
+
+
+def bench_event_batch_build(events: list[BookLevelEvent]) -> int:
+    batch = market_events_to_cython_batch(events)
+    return len(batch)
+
+
+def bench_python_typed_reference_loop(batch) -> int:
+    actions = run_quoteable_spread_reference(batch, max_spread=2, order_qty=1)
+    return len(batch) + len(actions)
+
+
+def bench_cython_typed_loop(payload) -> int:
+    typed_replay, batch = payload
+    out = typed_replay.run_quoteable_spread_loop(
+        batch.ts_ns,
+        batch.kind,
+        batch.side,
+        batch.price,
+        batch.qty,
+        2,
+        1,
+    )
+    return len(batch) + len(out[0])
+
+
+def bench_python_queue_object_steps(payload) -> int:
+    events, actions = payload
+    backend = PythonReplayEngine(QueueConfig(placement_ahead_fraction=0.5))
+    fills = 0
+    action_index = 0
+    for event in events:
+        while action_index < len(actions) and actions[action_index].ts_ns < event.ts_ns:
+            fills += len(backend.apply_order_action(actions[action_index]))
+            action_index += 1
+        fills += len(backend.apply_market_event(event))
+    while action_index < len(actions):
+        fills += len(backend.apply_order_action(actions[action_index]))
+        action_index += 1
+    return len(events) + len(actions) + fills
+
+
+def bench_cython_queue_object_steps(payload) -> int:
+    queue_backend, events, actions = payload
+    backend = queue_backend.CythonReplayEngine(
+        QueueConfig(placement_ahead_fraction=0.5)
+    )
+    fills = 0
+    action_index = 0
+    for event in events:
+        while action_index < len(actions) and actions[action_index].ts_ns < event.ts_ns:
+            fills += len(backend.apply_order_action(actions[action_index]))
+            action_index += 1
+        fills += len(backend.apply_market_event(event))
+    while action_index < len(actions):
+        fills += len(backend.apply_order_action(actions[action_index]))
+        action_index += 1
+    return len(events) + len(actions) + fills
+
+
+def bench_cython_queue_batch(payload) -> int:
+    queue_backend, market_batch, action_batch = payload
+    out = queue_backend.run_queue_replay_batches(
+        market_batch.ts_ns,
+        market_batch.kind,
+        market_batch.side,
+        market_batch.price,
+        market_batch.qty,
+        action_batch.ts_ns,
+        action_batch.kind,
+        action_batch.order_id,
+        action_batch.side,
+        action_batch.price,
+        action_batch.qty,
+        0.5,
+        0.0,
+    )
+    return len(market_batch) + len(action_batch) + len(out[0])
 
 
 def bench_compiled_apply_book_updates(payload) -> int:
@@ -291,6 +435,48 @@ def run_suite(count: int) -> None:
             "cython_spread_scan",
             lambda: (strategies, *spread_arrays(count)),
             bench_cython_spread_scan,
+        )
+    time_case(
+        "event_batch_build",
+        lambda: quoteable_market_events(count),
+        bench_event_batch_build,
+    )
+    typed_batch = market_events_to_cython_batch(quoteable_market_events(count))
+    time_case(
+        "python_typed_reference",
+        lambda: typed_batch,
+        bench_python_typed_reference_loop,
+    )
+    typed_replay = cython_typed_replay_module()
+    if typed_replay is None:
+        print("cython_typed_loop           unavailable")
+    else:
+        time_case(
+            "cython_typed_loop",
+            lambda: (typed_replay, typed_batch),
+            bench_cython_typed_loop,
+        )
+    time_case(
+        "python_queue_object",
+        lambda: queue_replay_payload(count),
+        bench_python_queue_object_steps,
+    )
+    queue_backend = cython_queue_backend_module()
+    if queue_backend is None:
+        print("cython_queue_backend        unavailable")
+    else:
+        time_case(
+            "cython_queue_object",
+            lambda: (queue_backend, *queue_replay_payload(count)),
+            bench_cython_queue_object_steps,
+        )
+        events, actions = queue_replay_payload(count)
+        market_batch = market_events_to_cython_batch(events)
+        action_batch = order_actions_to_cython_batch(actions)
+        time_case(
+            "cython_queue_batch",
+            lambda: (queue_backend, market_batch, action_batch),
+            bench_cython_queue_batch,
         )
     backend_factory = compiled_backend_factory()
     if backend_factory is None:

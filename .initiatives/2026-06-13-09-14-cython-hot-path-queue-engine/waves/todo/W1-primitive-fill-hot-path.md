@@ -1,0 +1,20 @@
+# W1: Primitive Fill Hot Path
+
+**Status**: todo
+**Parallelization**: Sequential
+
+## Goal
+
+Remove `FillEvent` dataclass materialization from Cython batch replay while
+keeping the object backend unchanged.
+
+## Tickets
+- S1.1-primitive-fill-collector.md
+- S1.2-python-reference-batch-equality.md
+- S1.3-benchmark-optimized-batch-path.md
+
+## Exit Criteria
+- Optimized batch output matches Python reference fills on focused fixtures.
+- Existing Cython object backend tests still pass.
+- Benchmark suite includes an optimized batch line.
+

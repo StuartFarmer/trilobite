@@ -1,0 +1,33 @@
+{
+  "name": "delete_pure_level",
+  "config": {
+    "placement_ahead_fraction": 1.0,
+    "optimistic_cancel_probability": 0.0
+  },
+  "steps": [
+    {
+      "kind": "book",
+      "ts_ns": 1,
+      "side": "bid",
+      "price": 100,
+      "qty": 10,
+      "action": "set"
+    },
+    {
+      "kind": "book",
+      "ts_ns": 2,
+      "side": "bid",
+      "price": 100,
+      "qty": 0,
+      "action": "delete"
+    }
+  ],
+  "expected_fills": [],
+  "expected_snapshots": [
+    {
+      "side": "bid",
+      "price": 100,
+      "chunks": []
+    }
+  ]
+}

@@ -108,13 +108,16 @@ Current prototype:
 
 ```text
 docs/cython_strategy_path.md
+docs/cython_queue_backend.md
 cython/trilobite_sim_cython/
 ```
 
 The first working shape compiles a strategy object compatible with
-`run_replay(...)` and a bulk typed spread-scan kernel. Early benchmark evidence
-supports the same boundary lesson as Rust: call into compiled code with a batch
-of typed data, not once per market event.
+`run_replay(...)`, a bulk typed spread-scan kernel, and a typed
+quoteable-spread replay loop. The queue backend now also exists as a parallel
+drop-in implementation that passes current golden fixture parity. Early
+benchmark evidence supports the same boundary lesson as Rust: call into compiled
+code with a batch of typed data, not once per market event.
 
 ## Suggested Direction
 

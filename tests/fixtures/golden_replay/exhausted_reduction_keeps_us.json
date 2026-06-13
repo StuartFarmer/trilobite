@@ -1,0 +1,43 @@
+{
+  "name": "exhausted_reduction_keeps_us",
+  "config": {
+    "placement_ahead_fraction": 0.5,
+    "optimistic_cancel_probability": 1.0
+  },
+  "steps": [
+    {
+      "kind": "book",
+      "ts_ns": 1,
+      "side": "bid",
+      "price": 100,
+      "qty": 10,
+      "action": "set"
+    },
+    {
+      "kind": "limit",
+      "ts_ns": 2,
+      "order_id": 12,
+      "side": "bid",
+      "price": 100,
+      "qty": 5
+    },
+    {
+      "kind": "book",
+      "ts_ns": 3,
+      "side": "bid",
+      "price": 100,
+      "qty": 0,
+      "action": "set"
+    }
+  ],
+  "expected_fills": [],
+  "expected_snapshots": [
+    {
+      "side": "bid",
+      "price": 100,
+      "chunks": [
+        ["us", 5, 12]
+      ]
+    }
+  ]
+}

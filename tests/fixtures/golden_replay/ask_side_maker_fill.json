@@ -1,0 +1,52 @@
+{
+  "name": "ask_side_maker_fill",
+  "config": {
+    "placement_ahead_fraction": 0.0,
+    "optimistic_cancel_probability": 0.0
+  },
+  "steps": [
+    {
+      "kind": "book",
+      "ts_ns": 1,
+      "side": "ask",
+      "price": 101,
+      "qty": 10,
+      "action": "set"
+    },
+    {
+      "kind": "limit",
+      "ts_ns": 2,
+      "order_id": 11,
+      "side": "ask",
+      "price": 101,
+      "qty": 3
+    },
+    {
+      "kind": "trade",
+      "ts_ns": 3,
+      "taker_side": "bid",
+      "price": 101,
+      "qty": 2
+    }
+  ],
+  "expected_fills": [
+    {
+      "ts_ns": 3,
+      "order_id": 11,
+      "side": "ask",
+      "price": 101,
+      "qty": 2,
+      "maker": true
+    }
+  ],
+  "expected_snapshots": [
+    {
+      "side": "ask",
+      "price": 101,
+      "chunks": [
+        ["us", 1, 11],
+        ["market", 10, null]
+      ]
+    }
+  ]
+}

@@ -1,0 +1,184 @@
+"""Typed event batches for optional Cython replay experiments."""
+
+from __future__ import annotations
+
+from array import array
+from dataclasses import dataclass
+from typing import Iterable
+
+from trilobite_sim.events import (
+    BookLevelEvent,
+    LimitOrderAction,
+    MarketEvent,
+    OrderAction,
+    Side,
+    TradeEvent,
+)
+
+
+KIND_BOOK = 1
+KIND_TRADE = 2
+ACTION_LIMIT = 1
+
+SIDE_BID = 1
+SIDE_ASK = 2
+
+_INT_ARRAY_CODE = "q"
+
+
+@dataclass(frozen=True, slots=True)
+class CythonEventBatch:
+    """Columnar market-event batch backed by memoryview-compatible arrays."""
+
+    ts_ns: array
+    kind: array
+    side: array
+    price: array
+    qty: array
+
+    def __post_init__(self) -> None:
+        lengths = {
+            len(self.ts_ns),
+            len(self.kind),
+            len(self.side),
+            len(self.price),
+            len(self.qty),
+        }
+        if len(lengths) != 1:
+            raise ValueError("event batch fields must have matching lengths")
+        for name, field in (
+            ("ts_ns", self.ts_ns),
+            ("kind", self.kind),
+            ("side", self.side),
+            ("price", self.price),
+            ("qty", self.qty),
+        ):
+            if not isinstance(field, array):
+                raise TypeError(f"{name} must be an array")
+            if field.typecode != _INT_ARRAY_CODE:
+                raise TypeError(f"{name} must use array('{_INT_ARRAY_CODE}')")
+
+    def __len__(self) -> int:
+        return len(self.ts_ns)
+
+    @classmethod
+    def empty(cls) -> "CythonEventBatch":
+        return cls(
+            ts_ns=_int_array(),
+            kind=_int_array(),
+            side=_int_array(),
+            price=_int_array(),
+            qty=_int_array(),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class CythonOrderActionBatch:
+    """Columnar order-action batch backed by memoryview-compatible arrays."""
+
+    ts_ns: array
+    kind: array
+    order_id: array
+    side: array
+    price: array
+    qty: array
+
+    def __post_init__(self) -> None:
+        lengths = {
+            len(self.ts_ns),
+            len(self.kind),
+            len(self.order_id),
+            len(self.side),
+            len(self.price),
+            len(self.qty),
+        }
+        if len(lengths) != 1:
+            raise ValueError("order-action batch fields must have matching lengths")
+        for name, field in (
+            ("ts_ns", self.ts_ns),
+            ("kind", self.kind),
+            ("order_id", self.order_id),
+            ("side", self.side),
+            ("price", self.price),
+            ("qty", self.qty),
+        ):
+            if not isinstance(field, array):
+                raise TypeError(f"{name} must be an array")
+            if field.typecode != _INT_ARRAY_CODE:
+                raise TypeError(f"{name} must use array('{_INT_ARRAY_CODE}')")
+
+    def __len__(self) -> int:
+        return len(self.ts_ns)
+
+    @classmethod
+    def empty(cls) -> "CythonOrderActionBatch":
+        return cls(
+            ts_ns=_int_array(),
+            kind=_int_array(),
+            order_id=_int_array(),
+            side=_int_array(),
+            price=_int_array(),
+            qty=_int_array(),
+        )
+
+
+def market_events_to_cython_batch(events: Iterable[MarketEvent]) -> CythonEventBatch:
+    """Convert canonical market events into a typed Cython event batch."""
+
+    batch = CythonEventBatch.empty()
+    for event in events:
+        if isinstance(event, BookLevelEvent):
+            batch.ts_ns.append(event.ts_ns)
+            batch.kind.append(KIND_BOOK)
+            batch.side.append(encode_side(event.side))
+            batch.price.append(event.price)
+            batch.qty.append(event.qty)
+            continue
+        if isinstance(event, TradeEvent):
+            batch.ts_ns.append(event.ts_ns)
+            batch.kind.append(KIND_TRADE)
+            batch.side.append(encode_side(event.taker_side))
+            batch.price.append(event.price)
+            batch.qty.append(event.qty)
+            continue
+        raise TypeError(f"unsupported market event: {event!r}")
+    return batch
+
+
+def order_actions_to_cython_batch(
+    actions: Iterable[OrderAction],
+) -> CythonOrderActionBatch:
+    """Convert supported order actions into a typed Cython action batch."""
+
+    batch = CythonOrderActionBatch.empty()
+    for action in actions:
+        if isinstance(action, LimitOrderAction):
+            batch.ts_ns.append(action.ts_ns)
+            batch.kind.append(ACTION_LIMIT)
+            batch.order_id.append(action.order_id)
+            batch.side.append(encode_side(action.side))
+            batch.price.append(action.price)
+            batch.qty.append(action.qty)
+            continue
+        raise TypeError(f"unsupported order action: {action!r}")
+    return batch
+
+
+def encode_side(side: Side) -> int:
+    if side is Side.BID:
+        return SIDE_BID
+    if side is Side.ASK:
+        return SIDE_ASK
+    raise ValueError(f"unsupported side: {side!r}")
+
+
+def decode_side(side: int) -> Side:
+    if side == SIDE_BID:
+        return Side.BID
+    if side == SIDE_ASK:
+        return Side.ASK
+    raise ValueError(f"unsupported encoded side: {side!r}")
+
+
+def _int_array(values: Iterable[int] = ()) -> array:
+    return array(_INT_ARRAY_CODE, values)
