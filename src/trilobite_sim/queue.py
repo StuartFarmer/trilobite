@@ -182,6 +182,46 @@ class PriceLevelQueue:
                 self.chunks.popleft()
         return fills
 
+    def has_our_order(self, order_id: int) -> bool:
+        """Return whether a live chunk exists for one of our orders."""
+
+        return self.our_order_qty(order_id) is not None
+
+    def our_order_qty(self, order_id: int) -> int | None:
+        """Return remaining quantity for one of our chunks, if present."""
+
+        for chunk in self.chunks:
+            if chunk.owner is Owner.US and chunk.order_id == order_id:
+                return chunk.qty
+        return None
+
+    def cancel_our_order(self, order_id: int) -> int:
+        """Remove one of our chunks from the level and return removed qty."""
+
+        for index, chunk in enumerate(self.chunks):
+            if chunk.owner is Owner.US and chunk.order_id == order_id:
+                removed = chunk.qty
+                self._our_qty -= removed
+                del self.chunks[index]
+                return removed
+        return 0
+
+    def reduce_our_order(self, order_id: int, qty: int) -> int:
+        """Reduce one of our chunks without changing its queue priority."""
+
+        if qty <= 0:
+            raise ValueError("qty must be positive")
+        for index, chunk in enumerate(self.chunks):
+            if chunk.owner is not Owner.US or chunk.order_id != order_id:
+                continue
+            reduced = min(qty, chunk.qty)
+            chunk.qty -= reduced
+            self._our_qty -= reduced
+            if chunk.qty == 0:
+                del self.chunks[index]
+            return reduced
+        return 0
+
     def _has_us_chunk(self) -> bool:
         return self._our_qty > 0
 

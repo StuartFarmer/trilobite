@@ -7,6 +7,8 @@ from trilobite_sim.events import (
     FillEvent,
     LimitOrderAction,
     MarketOrderAction,
+    ReduceOrderAction,
+    ReplaceOrderAction,
     Side,
     TradeEvent,
 )
@@ -64,12 +66,22 @@ class EventShapeTests(unittest.TestCase):
         )
         market = MarketOrderAction(ts_ns=13, order_id=2, side=Side.ASK, qty=5)
         cancel = CancelOrderAction(ts_ns=14, order_id=1)
+        reduce = ReduceOrderAction(ts_ns=15, order_id=1, qty=2)
+        replace = ReplaceOrderAction(
+            ts_ns=16,
+            order_id=1,
+            side=Side.ASK,
+            price=101,
+            qty=3,
+        )
 
         self.assertEqual(limit.side, Side.BID)
         self.assertEqual(limit.price, 98)
         self.assertEqual(market.side, Side.ASK)
         self.assertEqual(market.qty, 5)
         self.assertEqual(cancel.order_id, 1)
+        self.assertEqual(reduce.qty, 2)
+        self.assertEqual(replace.price, 101)
 
     def test_fill_event_shape(self):
         fill = FillEvent(

@@ -1,5 +1,9 @@
 # T9: Fill State Updates
 
+## Status
+
+Complete
+
 ## Goal
 
 Update compiled order state when fills occur.
@@ -14,3 +18,6 @@ Update compiled order state when fills occur.
 
 - Golden fixtures verify open, partial, and fully filled orders.
 
+## Result
+
+Added fill update behavior that decrements remaining quantity and marks orders partial or filled. Tests cover invalid fill quantities and filled/cancelled order protection.

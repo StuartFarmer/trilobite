@@ -1,5 +1,9 @@
 # T8: Order ID Index
 
+## Status
+
+Complete
+
 ## Goal
 
 Add compiled order lookup by user order id.
@@ -14,3 +18,6 @@ Add compiled order lookup by user order id.
 
 - Cancels/reduces/replaces can find active orders in compiled replay.
 
+## Result
+
+Added C++ map lookup keyed by `order_id`. Duplicate ids raise `ValueError`, and missing cancels return `False`.

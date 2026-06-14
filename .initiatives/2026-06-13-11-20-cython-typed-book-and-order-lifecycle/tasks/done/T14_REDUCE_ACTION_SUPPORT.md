@@ -1,5 +1,9 @@
 # T14: Reduce Action Support
 
+## Status
+
+Complete
+
 ## Goal
 
 Implement compiled size reductions.
@@ -14,3 +18,6 @@ Implement compiled size reductions.
 
 - Reduced orders preserve position semantics and match Python reference.
 
+## Result
+
+Added `ReduceOrderAction`. Reductions lower the matching user chunk in place and remove the chunk if quantity reaches zero.

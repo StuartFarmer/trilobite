@@ -1,5 +1,9 @@
 # T18: Lifecycle Docs
 
+## Status
+
+Complete
+
 ## Goal
 
 Document lifecycle semantics and integration guidance.
@@ -14,3 +18,6 @@ Document lifecycle semantics and integration guidance.
 
 - Docs are sufficient for strategy-loop integration without reading Cython internals.
 
+## Result
+
+Added `docs/cython_lifecycle_backend.md` and updated `docs/cython_queue_backend.md` with current surfaces and remaining gaps.

@@ -4,8 +4,11 @@ from trilobite_sim.book import MarketReplayBook, QueueConfig
 from trilobite_sim.events import (
     BookAction,
     BookLevelEvent,
+    CancelOrderAction,
     LimitOrderAction,
     MarketOrderAction,
+    ReduceOrderAction,
+    ReplaceOrderAction,
     Side,
     TradeEvent,
 )
@@ -232,6 +235,93 @@ class MarketReplayBookTests(unittest.TestCase):
                 ("us", 1, 1),
                 ("market", 5, None),
             ),
+        )
+
+    def test_cancel_order_removes_our_resting_chunk(self):
+        book = MarketReplayBook(QueueConfig(placement_ahead_fraction=0.5))
+        book.apply_book_event(
+            BookLevelEvent(ts_ns=1, side=Side.BID, price=100, qty=10)
+        )
+        book.apply_limit_order(
+            LimitOrderAction(ts_ns=2, order_id=1, side=Side.BID, price=100, qty=4)
+        )
+
+        self.assertTrue(book.cancel_order(CancelOrderAction(ts_ns=3, order_id=1)))
+        self.assertFalse(book.cancel_order(CancelOrderAction(ts_ns=4, order_id=1)))
+        self.assertEqual(
+            book.snapshot(Side.BID, 100),
+            (("market", 5, None), ("market", 5, None)),
+        )
+
+    def test_reduce_order_keeps_queue_position(self):
+        book = MarketReplayBook(QueueConfig(placement_ahead_fraction=0.5))
+        book.apply_book_event(
+            BookLevelEvent(ts_ns=1, side=Side.ASK, price=101, qty=10)
+        )
+        book.apply_limit_order(
+            LimitOrderAction(ts_ns=2, order_id=1, side=Side.ASK, price=101, qty=5)
+        )
+
+        reduced = book.reduce_order(ReduceOrderAction(ts_ns=3, order_id=1, qty=2))
+
+        self.assertEqual(reduced, 2)
+        self.assertEqual(
+            book.snapshot(Side.ASK, 101),
+            (("market", 5, None), ("us", 3, 1), ("market", 5, None)),
+        )
+
+    def test_replace_same_price_reduce_keeps_priority(self):
+        book = MarketReplayBook(QueueConfig(placement_ahead_fraction=0.5))
+        book.apply_book_event(
+            BookLevelEvent(ts_ns=1, side=Side.BID, price=100, qty=10)
+        )
+        book.apply_limit_order(
+            LimitOrderAction(ts_ns=2, order_id=1, side=Side.BID, price=100, qty=5)
+        )
+
+        replaced = book.replace_order(
+            ReplaceOrderAction(
+                ts_ns=3,
+                order_id=1,
+                side=Side.BID,
+                price=100,
+                qty=3,
+            )
+        )
+
+        self.assertTrue(replaced)
+        self.assertEqual(
+            book.snapshot(Side.BID, 100),
+            (("market", 5, None), ("us", 3, 1), ("market", 5, None)),
+        )
+
+    def test_replace_price_change_loses_priority(self):
+        book = MarketReplayBook(QueueConfig(placement_ahead_fraction=1.0))
+        book.apply_book_event(
+            BookLevelEvent(ts_ns=1, side=Side.BID, price=100, qty=10)
+        )
+        book.apply_book_event(
+            BookLevelEvent(ts_ns=2, side=Side.BID, price=99, qty=8)
+        )
+        book.apply_limit_order(
+            LimitOrderAction(ts_ns=3, order_id=1, side=Side.BID, price=100, qty=5)
+        )
+
+        replaced = book.replace_order(
+            ReplaceOrderAction(
+                ts_ns=4,
+                order_id=1,
+                side=Side.BID,
+                price=99,
+                qty=4,
+            )
+        )
+
+        self.assertTrue(replaced)
+        self.assertEqual(book.snapshot(Side.BID, 100), (("market", 10, None),))
+        self.assertEqual(
+            book.snapshot(Side.BID, 99),
+            (("market", 8, None), ("us", 4, 1)),
         )
 
 

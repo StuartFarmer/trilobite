@@ -101,6 +101,37 @@ class CancelOrderAction:
 
 
 @dataclass(frozen=True, slots=True)
+class ReduceOrderAction:
+    """Reduce one of our resting orders by quantity."""
+
+    ts_ns: int
+    order_id: int
+    qty: int
+
+    def __post_init__(self) -> None:
+        _require_non_negative("ts_ns", self.ts_ns)
+        _require_positive("order_id", self.order_id)
+        _require_positive("qty", self.qty)
+
+
+@dataclass(frozen=True, slots=True)
+class ReplaceOrderAction:
+    """Replace one of our resting orders with a new limit order shape."""
+
+    ts_ns: int
+    order_id: int
+    side: Side
+    price: int
+    qty: int
+
+    def __post_init__(self) -> None:
+        _require_non_negative("ts_ns", self.ts_ns)
+        _require_positive("order_id", self.order_id)
+        _require_positive("price", self.price)
+        _require_positive("qty", self.qty)
+
+
+@dataclass(frozen=True, slots=True)
 class FillEvent:
     """A simulated fill for one of our orders."""
 
@@ -119,7 +150,13 @@ class FillEvent:
 
 
 MarketEvent = BookLevelEvent | TradeEvent
-OrderAction = LimitOrderAction | MarketOrderAction | CancelOrderAction
+OrderAction = (
+    LimitOrderAction
+    | MarketOrderAction
+    | CancelOrderAction
+    | ReduceOrderAction
+    | ReplaceOrderAction
+)
 
 
 def _require_non_negative(name: str, value: int) -> None:

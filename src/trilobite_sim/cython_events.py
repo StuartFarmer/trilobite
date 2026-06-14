@@ -9,11 +9,14 @@ from typing import Iterable
 from trilobite_sim.events import (
     BookAction,
     BookLevelEvent,
+    CancelOrderAction,
     FillEvent,
     LimitOrderAction,
     MarketOrderAction,
     MarketEvent,
     OrderAction,
+    ReduceOrderAction,
+    ReplaceOrderAction,
     Side,
     TradeEvent,
 )
@@ -24,6 +27,9 @@ KIND_TRADE = 2
 KIND_BOOK_DELETE = 3
 ACTION_LIMIT = 1
 ACTION_MARKET = 2
+ACTION_CANCEL = 3
+ACTION_REDUCE = 4
+ACTION_REPLACE = 5
 
 SIDE_BID = 1
 SIDE_ASK = 2
@@ -240,6 +246,30 @@ def order_actions_to_cython_batch(
             batch.price.append(0)
             batch.qty.append(action.qty)
             continue
+        if isinstance(action, CancelOrderAction):
+            batch.ts_ns.append(action.ts_ns)
+            batch.kind.append(ACTION_CANCEL)
+            batch.order_id.append(action.order_id)
+            batch.side.append(0)
+            batch.price.append(0)
+            batch.qty.append(0)
+            continue
+        if isinstance(action, ReduceOrderAction):
+            batch.ts_ns.append(action.ts_ns)
+            batch.kind.append(ACTION_REDUCE)
+            batch.order_id.append(action.order_id)
+            batch.side.append(0)
+            batch.price.append(0)
+            batch.qty.append(action.qty)
+            continue
+        if isinstance(action, ReplaceOrderAction):
+            batch.ts_ns.append(action.ts_ns)
+            batch.kind.append(ACTION_REPLACE)
+            batch.order_id.append(action.order_id)
+            batch.side.append(encode_side(action.side))
+            batch.price.append(action.price)
+            batch.qty.append(action.qty)
+            continue
         raise TypeError(f"unsupported order action: {action!r}")
     return batch
 
@@ -289,6 +319,25 @@ def actions_from_cython_batch(
                     ts_ns=ts_ns,
                     order_id=order_id,
                     side=decode_side(side),
+                    qty=qty,
+                )
+            )
+            continue
+        if kind == ACTION_CANCEL:
+            actions.append(CancelOrderAction(ts_ns=ts_ns, order_id=order_id))
+            continue
+        if kind == ACTION_REDUCE:
+            actions.append(
+                ReduceOrderAction(ts_ns=ts_ns, order_id=order_id, qty=qty)
+            )
+            continue
+        if kind == ACTION_REPLACE:
+            actions.append(
+                ReplaceOrderAction(
+                    ts_ns=ts_ns,
+                    order_id=order_id,
+                    side=decode_side(side),
+                    price=price,
                     qty=qty,
                 )
             )

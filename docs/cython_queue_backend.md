@@ -16,9 +16,13 @@ It exposes:
 
 ```text
 CythonPriceLevelQueue
+CythonOrderRegistry
 CythonReplayEngine
+CythonTypedBook
+CythonTypedSideBook
 run_queue_replay_batches
 run_one_shot_limit_replay_batches
+run_typed_book_event_batches
 ```
 
 `CythonReplayEngine` mirrors the Python backend contract:
@@ -78,6 +82,8 @@ reference for the current fixture set:
 book set/delete
 public trades
 limit-order insertion
+market-order taking
+cancel/reduce/replace lifecycle actions
 queue promotion
 placement_ahead_fraction
 optimistic_cancel_probability
@@ -103,7 +109,7 @@ reduction_then_fill
 
 ## Batch Runner
 
-`run_queue_replay_batches` accepts typed market rows and typed limit-action rows,
+`run_queue_replay_batches` accepts typed market rows and typed order-action rows,
 merges them by timestamp, and returns primitive fill columns:
 
 ```text
@@ -119,6 +125,9 @@ This is the path intended for throughput experiments. It now bypasses
 `FillEvent` allocation in the hot trade-consumption loop and writes primitive
 fill columns directly.
 
+Lifecycle semantics for market orders, cancels, reduces, and replaces are
+recorded in `docs/cython_lifecycle_backend.md`.
+
 ## Implementation Shape
 
 There are three lanes:
@@ -132,6 +141,13 @@ Cython compatibility:
 
 Cython hot path:
   run_queue_replay_batches -> typed queue chunks -> primitive fill arrays
+
+Cython typed full replay:
+  CythonTypedReplayEngine -> typed price store + order registry
+  run_typed_queue_replay_batches -> primitive fill arrays
+
+Cython typed book store:
+  CythonTypedBook -> CythonTypedSideBook -> C++ ordered map
 
 Cython end-to-end typed loop:
   typed market rows -> compiled strategy policy -> typed actions/fills
@@ -210,11 +226,12 @@ Before production use, the Cython backend still needs:
 ```text
 larger fixture coverage
 streaming packed event file integration
-market/cancel/modify action support if those enter the Python reference
 memory profiling under many price levels
 batch snapshot/materialization policy
 runner-level backend selection
 cross-checks against Rust runner behavior
+typed book store integration into queue-bearing replay engine
+deeper typed storage for queue-bearing level objects
 ```
 
 The next useful initiative is broader fixture coverage plus a runner-level

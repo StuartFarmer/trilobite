@@ -8,6 +8,7 @@ try:
         CythonOrderRegistry,
         CythonReplayEngine,
         CythonTypedBook,
+        CythonTypedReplayEngine,
         CythonTypedSideBook,
         ORDER_STATUS_CANCELLED,
         ORDER_STATUS_FILLED,
@@ -15,6 +16,7 @@ try:
         ORDER_STATUS_PARTIAL,
         ORDER_STATUS_REPLACED,
         run_one_shot_limit_replay_batches,
+        run_typed_queue_replay_batches,
         run_typed_book_event_batches,
     )
     from trilobite_sim_cython.strategies import (
@@ -33,6 +35,7 @@ __all__ = [
     "CythonOrderRegistry",
     "CythonReplayEngine",
     "CythonTypedBook",
+    "CythonTypedReplayEngine",
     "CythonTypedSideBook",
     "CythonOneShotLimitStrategy",
     "count_quoteable_spreads",
@@ -44,5 +47,6 @@ __all__ = [
     "run_one_shot_limit_replay_batches",
     "run_quoteable_spread_loop",
     "run_typed_book_event_batches",
+    "run_typed_queue_replay_batches",
     "should_quote_spread",
 ]

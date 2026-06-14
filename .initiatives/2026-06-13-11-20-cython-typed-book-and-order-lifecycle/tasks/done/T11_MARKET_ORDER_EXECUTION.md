@@ -1,5 +1,9 @@
 # T11: Market Order Execution
 
+## Status
+
+Complete
+
 ## Goal
 
 Execute market orders in the compiled backend.
@@ -14,3 +18,6 @@ Execute market orders in the compiled backend.
 
 - Compiled market-order fills match Python reference fixtures.
 
+## Result
+
+Implemented market-order sweeping in object and batch paths. Partial fills and empty-book behavior are covered.

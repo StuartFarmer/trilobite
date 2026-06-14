@@ -8,11 +8,14 @@ from typing import Iterable
 from trilobite_sim.book import MarketReplayBook
 from trilobite_sim.events import (
     BookLevelEvent,
+    CancelOrderAction,
     FillEvent,
     LimitOrderAction,
     MarketOrderAction,
     MarketEvent,
     OrderAction,
+    ReduceOrderAction,
+    ReplaceOrderAction,
     TradeEvent,
 )
 from trilobite_sim.strategy import Strategy
@@ -65,4 +68,13 @@ def _apply_order_action(
         return []
     if isinstance(action, MarketOrderAction):
         return book.apply_market_order(action)
+    if isinstance(action, CancelOrderAction):
+        book.cancel_order(action)
+        return []
+    if isinstance(action, ReduceOrderAction):
+        book.reduce_order(action)
+        return []
+    if isinstance(action, ReplaceOrderAction):
+        book.replace_order(action)
+        return []
     raise NotImplementedError(f"unsupported order action: {action!r}")

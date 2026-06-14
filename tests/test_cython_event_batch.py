@@ -2,8 +2,11 @@ import unittest
 from array import array
 
 from trilobite_sim.cython_events import (
+    ACTION_CANCEL,
     ACTION_LIMIT,
     ACTION_MARKET,
+    ACTION_REDUCE,
+    ACTION_REPLACE,
     CythonEventBatch,
     CythonFillBatch,
     CythonOrderActionBatch,
@@ -31,6 +34,8 @@ from trilobite_sim.events import (
     FillEvent,
     LimitOrderAction,
     MarketOrderAction,
+    ReduceOrderAction,
+    ReplaceOrderAction,
     Side,
     TradeEvent,
 )
@@ -149,20 +154,48 @@ class CythonEventBatchTests(unittest.TestCase):
         self.assertEqual(batch.price.tolist(), [0])
         self.assertEqual(batch.qty.tolist(), [6])
 
-    def test_order_action_adapter_rejects_cancel_actions(self):
-        with self.assertRaisesRegex(TypeError, "unsupported order action"):
-            order_actions_to_cython_batch(
-                [CancelOrderAction(ts_ns=4, order_id=11)]
-            )
+    def test_order_action_adapter_converts_lifecycle_actions(self):
+        batch = order_actions_to_cython_batch(
+            [
+                CancelOrderAction(ts_ns=4, order_id=11),
+                ReduceOrderAction(ts_ns=5, order_id=12, qty=2),
+                ReplaceOrderAction(
+                    ts_ns=6,
+                    order_id=13,
+                    side=Side.BID,
+                    price=100,
+                    qty=3,
+                ),
+            ]
+        )
 
-    def test_action_batch_materializes_limit_and_market_actions(self):
+        self.assertEqual(len(batch), 3)
+        self.assertEqual(
+            batch.kind.tolist(),
+            [ACTION_CANCEL, ACTION_REDUCE, ACTION_REPLACE],
+        )
+        self.assertEqual(batch.order_id.tolist(), [11, 12, 13])
+        self.assertEqual(batch.side.tolist(), [0, 0, SIDE_BID])
+        self.assertEqual(batch.price.tolist(), [0, 0, 100])
+        self.assertEqual(batch.qty.tolist(), [0, 2, 3])
+
+    def test_action_batch_materializes_all_order_actions(self):
         batch = CythonOrderActionBatch(
-            ts_ns=array("q", [1, 2]),
-            kind=array("q", [ACTION_LIMIT, ACTION_MARKET]),
-            order_id=array("q", [10, 11]),
-            side=array("q", [SIDE_BID, SIDE_ASK]),
-            price=array("q", [100, 0]),
-            qty=array("q", [5, 6]),
+            ts_ns=array("q", [1, 2, 3, 4, 5]),
+            kind=array(
+                "q",
+                [
+                    ACTION_LIMIT,
+                    ACTION_MARKET,
+                    ACTION_CANCEL,
+                    ACTION_REDUCE,
+                    ACTION_REPLACE,
+                ],
+            ),
+            order_id=array("q", [10, 11, 12, 13, 14]),
+            side=array("q", [SIDE_BID, SIDE_ASK, 0, 0, SIDE_BID]),
+            price=array("q", [100, 0, 0, 0, 101]),
+            qty=array("q", [5, 6, 0, 2, 3]),
         )
 
         self.assertEqual(
@@ -180,6 +213,15 @@ class CythonEventBatchTests(unittest.TestCase):
                     order_id=11,
                     side=Side.ASK,
                     qty=6,
+                ),
+                CancelOrderAction(ts_ns=3, order_id=12),
+                ReduceOrderAction(ts_ns=4, order_id=13, qty=2),
+                ReplaceOrderAction(
+                    ts_ns=5,
+                    order_id=14,
+                    side=Side.BID,
+                    price=101,
+                    qty=3,
                 ),
             ),
         )

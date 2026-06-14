@@ -2,7 +2,7 @@
 
 ## Status
 
-Planned
+Complete
 
 ## Objective
 
@@ -35,4 +35,3 @@ This initiative keeps the Python implementation as the reference model while bui
 - Compiled order tracking records open, partially filled, filled, cancelled, reduced, and replaced states.
 - Benchmarks compare old dict-backed Cython, typed Cython, and Python reference paths.
 - Documentation explains the lifecycle semantics and the remaining assumptions.
-

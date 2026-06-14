@@ -670,6 +670,21 @@ cdef class CythonOrderRegistry:
             inc(it)
         return tuple(rows)
 
+    cdef bint _lookup_order(self, long long order_id, _OrderRecord* out):
+        cdef map[long long, _OrderRecord].iterator it = self._orders.find(order_id)
+        if it == self._orders.end():
+            return False
+        out[0] = deref(it).second
+        return True
+
+    cdef bint _lookup_live_order(self, long long order_id, _OrderRecord* out):
+        cdef bint found = self._lookup_order(order_id, out)
+        if not found:
+            return False
+        if out[0].status == ORDER_FILLED_CODE or out[0].status == ORDER_CANCELLED_CODE:
+            return False
+        return True
+
     cdef void _accept_order(
         self,
         long long order_id,
@@ -737,6 +752,56 @@ cdef class CythonOrderRegistry:
         self._orders[order_id] = record
         return True
 
+    cdef void _apply_user_reduction(self, long long order_id, long long qty):
+        cdef map[long long, _OrderRecord].iterator it = self._orders.find(order_id)
+        cdef _OrderRecord record
+        if qty <= 0:
+            raise ValueError("qty must be positive")
+        if it == self._orders.end():
+            return
+        record = deref(it).second
+        if record.status == ORDER_FILLED_CODE or record.status == ORDER_CANCELLED_CODE:
+            return
+        if qty >= record.remaining_qty:
+            record.remaining_qty = 0
+            record.status = ORDER_CANCELLED_CODE
+        else:
+            record.remaining_qty -= qty
+            record.status = ORDER_PARTIAL_CODE
+        self._orders[order_id] = record
+
+    cdef void _replace_live_order(
+        self,
+        long long order_id,
+        long long side_code,
+        long long price,
+        long long qty,
+        long long accepted_ts_ns,
+    ):
+        cdef map[long long, _OrderRecord].iterator it = self._orders.find(order_id)
+        cdef _OrderRecord record
+        if order_id <= 0:
+            raise ValueError("order_id must be positive")
+        if side_code != SIDE_BID and side_code != SIDE_ASK:
+            raise ValueError("unsupported encoded side")
+        if price <= 0:
+            raise ValueError("price must be positive")
+        if qty <= 0:
+            raise ValueError("qty must be positive")
+        if accepted_ts_ns < 0:
+            raise ValueError("accepted_ts_ns must be non-negative")
+        if it == self._orders.end():
+            self._accept_order(order_id, side_code, price, qty, accepted_ts_ns)
+            return
+        record = deref(it).second
+        record.side_code = side_code
+        record.price = price
+        record.original_qty = qty
+        record.remaining_qty = qty
+        record.accepted_ts_ns = accepted_ts_ns
+        record.status = ORDER_OPEN_CODE
+        self._orders[order_id] = record
+
     cdef tuple _record_tuple(self, _OrderRecord record):
         return (
             record.order_id,
@@ -747,6 +812,618 @@ cdef class CythonOrderRegistry:
             record.accepted_ts_ns,
             record.status,
         )
+
+
+cdef class _TypedLevelStore:
+    """Sparse typed side store for queue-bearing replay levels."""
+
+    cdef long long side_code
+    cdef map[long long, Py_ssize_t] _index_by_key
+    cdef vector[long long] _prices
+    cdef vector[long long] _market_qty
+    cdef list _queues
+
+    def __init__(self, long long side_code):
+        if side_code != SIDE_BID and side_code != SIDE_ASK:
+            raise ValueError("unsupported encoded side")
+        self.side_code = side_code
+        self._index_by_key.clear()
+        self._prices.clear()
+        self._market_qty.clear()
+        self._queues = []
+
+    def __len__(self):
+        return <Py_ssize_t>self._index_by_key.size()
+
+    def snapshot_level(self, long long price):
+        cdef Py_ssize_t index = self._find_index(price)
+        cdef object queue
+        if index < 0:
+            return ()
+        queue = self._queues[index]
+        if queue is None:
+            if self._market_qty[index] == 0:
+                return ()
+            return (("market", self._market_qty[index], None),)
+        return (<CythonPriceLevelQueue>queue).snapshot()
+
+    def best_price(self):
+        if self._index_by_key.empty():
+            return None
+        return self._price_from_key(deref(self._index_by_key.begin()).first)
+
+    cdef long long _key(self, long long price):
+        if self.side_code == SIDE_BID:
+            return -price
+        return price
+
+    cdef long long _price_from_key(self, long long key):
+        if self.side_code == SIDE_BID:
+            return -key
+        return key
+
+    cdef Py_ssize_t _find_index(self, long long price):
+        cdef map[long long, Py_ssize_t].iterator it
+        if price <= 0:
+            raise ValueError("price must be positive")
+        it = self._index_by_key.find(self._key(price))
+        if it == self._index_by_key.end():
+            return -1
+        return deref(it).second
+
+    cdef Py_ssize_t _ensure_index(self, long long price, long long market_qty=0):
+        cdef Py_ssize_t index = self._find_index(price)
+        if market_qty < 0:
+            raise ValueError("market_qty must be non-negative")
+        if index >= 0:
+            return index
+        index = <Py_ssize_t>self._prices.size()
+        self._prices.push_back(price)
+        self._market_qty.push_back(market_qty)
+        self._queues.append(None)
+        self._index_by_key[self._key(price)] = index
+        return index
+
+    cdef void _delete_index(self, Py_ssize_t index):
+        if index < 0 or index >= <Py_ssize_t>self._prices.size():
+            return
+        self._index_by_key.erase(self._key(self._prices[index]))
+        self._market_qty[index] = 0
+        self._queues[index] = None
+
+    cdef void _delete_price(self, long long price):
+        cdef Py_ssize_t index = self._find_index(price)
+        if index >= 0:
+            self._delete_index(index)
+
+    cdef long long _visible_market_qty(self, Py_ssize_t index):
+        cdef object queue = self._queues[index]
+        if queue is None:
+            return self._market_qty[index]
+        return (<CythonPriceLevelQueue>queue).visible_market_qty()
+
+    cdef long long _our_qty(self, Py_ssize_t index):
+        cdef object queue = self._queues[index]
+        if queue is None:
+            return 0
+        return (<CythonPriceLevelQueue>queue).our_qty()
+
+    cdef long long _total_qty(self, Py_ssize_t index):
+        return self._visible_market_qty(index) + self._our_qty(index)
+
+    cdef CythonPriceLevelQueue _promote_index(self, Py_ssize_t index):
+        cdef object queue = self._queues[index]
+        if queue is None:
+            queue = CythonPriceLevelQueue(
+                _decode_side(self.side_code),
+                self._prices[index],
+                self._market_qty[index],
+            )
+            self._queues[index] = queue
+            self._market_qty[index] = 0
+        return <CythonPriceLevelQueue>queue
+
+    cdef Py_ssize_t _best_index(self):
+        if self._index_by_key.empty():
+            return -1
+        return deref(self._index_by_key.begin()).second
+
+    cdef void _apply_book_values(
+        self,
+        long long price,
+        long long qty,
+        bint delete,
+        double optimistic_cancel_probability,
+    ):
+        cdef Py_ssize_t index
+        cdef CythonPriceLevelQueue queue
+        cdef long long current
+        if price <= 0:
+            raise ValueError("price must be positive")
+        if qty < 0:
+            raise ValueError("qty must be non-negative")
+        if delete:
+            self._delete_price(price)
+            return
+
+        index = self._find_index(price)
+        if index < 0:
+            if qty > 0:
+                self._ensure_index(price, qty)
+            return
+
+        if self._queues[index] is None:
+            if qty > 0:
+                self._market_qty[index] = qty
+            else:
+                self._delete_index(index)
+            return
+
+        queue = <CythonPriceLevelQueue>self._queues[index]
+        current = queue.visible_market_qty()
+        if qty > current:
+            queue.append_market(qty - current)
+        elif qty < current:
+            queue.reduce_market(current - qty, optimistic_cancel_probability)
+        if self._total_qty(index) == 0:
+            self._delete_index(index)
+
+
+cdef class CythonTypedReplayEngine:
+    """Cython replay backend using typed price lookup and order registry."""
+
+    cdef double placement_ahead_fraction
+    cdef double optimistic_cancel_probability
+    cdef _TypedLevelStore _bids
+    cdef _TypedLevelStore _asks
+    cdef CythonOrderRegistry _orders
+
+    def __init__(self, object config=None):
+        if config is None:
+            self.placement_ahead_fraction = 1.0
+            self.optimistic_cancel_probability = 0.0
+        else:
+            self.placement_ahead_fraction = getattr(
+                config,
+                "placement_ahead_fraction",
+                1.0,
+            )
+            self.optimistic_cancel_probability = getattr(
+                config,
+                "optimistic_cancel_probability",
+                0.0,
+            )
+        if not 0.0 <= self.placement_ahead_fraction <= 1.0:
+            raise ValueError("placement_ahead_fraction must be between 0 and 1")
+        if not 0.0 <= self.optimistic_cancel_probability <= 1.0:
+            raise ValueError("optimistic_cancel_probability must be between 0 and 1")
+        self._bids = _TypedLevelStore(SIDE_BID)
+        self._asks = _TypedLevelStore(SIDE_ASK)
+        self._orders = CythonOrderRegistry()
+
+    def apply_market_event(self, object event):
+        if isinstance(event, BookLevelEvent):
+            self._apply_book_values(
+                _encode_side(event.side),
+                event.price,
+                event.qty,
+                event.action is BookAction.DELETE,
+            )
+            return []
+        if isinstance(event, TradeEvent):
+            return self._apply_trade_values(
+                _encode_side(event.taker_side),
+                event.price,
+                event.qty,
+                event.ts_ns,
+            )
+        raise TypeError(f"unsupported market event: {event!r}")
+
+    def apply_order_action(self, object action):
+        if isinstance(action, LimitOrderAction):
+            self._apply_limit_values(
+                _encode_side(action.side),
+                action.price,
+                action.order_id,
+                action.qty,
+                action.ts_ns,
+            )
+            return []
+        if isinstance(action, MarketOrderAction):
+            return self._apply_market_order_values(
+                _encode_side(action.side),
+                action.order_id,
+                action.qty,
+                action.ts_ns,
+            )
+        if isinstance(action, CancelOrderAction):
+            self._cancel_order_values(action.order_id)
+            return []
+        if isinstance(action, ReduceOrderAction):
+            self._reduce_order_values(action.order_id, action.qty)
+            return []
+        if isinstance(action, ReplaceOrderAction):
+            self._replace_order_values(
+                action.order_id,
+                _encode_side(action.side),
+                action.price,
+                action.qty,
+                action.ts_ns,
+            )
+            return []
+        raise NotImplementedError(f"unsupported order action: {action!r}")
+
+    def snapshot(self, object side, long long price):
+        return self._levels(_encode_side(side)).snapshot_level(price)
+
+    def snapshot_order(self, long long order_id):
+        return self._orders.snapshot_order(order_id)
+
+    cdef _TypedLevelStore _levels(self, long long side_code):
+        if side_code == SIDE_BID:
+            return self._bids
+        if side_code == SIDE_ASK:
+            return self._asks
+        raise ValueError("unsupported encoded side")
+
+    cdef void _apply_book_values(
+        self,
+        long long side_code,
+        long long price,
+        long long qty,
+        bint delete,
+    ):
+        self._levels(side_code)._apply_book_values(
+            price,
+            qty,
+            delete,
+            self.optimistic_cancel_probability,
+        )
+
+    cdef list _apply_trade_values(
+        self,
+        long long taker_side_code,
+        long long price,
+        long long qty,
+        long long ts_ns,
+    ):
+        cdef long long resting_side_code = SIDE_BID if taker_side_code == SIDE_ASK else SIDE_ASK
+        cdef _TypedLevelStore levels = self._levels(resting_side_code)
+        cdef Py_ssize_t index = levels._find_index(price)
+        cdef object queue_obj
+        cdef list fills
+        cdef object fill
+        if index < 0:
+            return []
+        queue_obj = levels._queues[index]
+        if queue_obj is None:
+            levels._market_qty[index] = max(0, levels._market_qty[index] - qty)
+            if levels._market_qty[index] == 0:
+                levels._delete_index(index)
+            return []
+        fills = (<CythonPriceLevelQueue>queue_obj).consume_trade(qty, ts_ns)
+        for fill in fills:
+            self._orders._apply_fill(fill.order_id, fill.qty)
+        if levels._total_qty(index) == 0:
+            levels._delete_index(index)
+        return fills
+
+    cdef void _apply_trade_values_into_columns(
+        self,
+        long long taker_side_code,
+        long long price,
+        long long qty,
+        long long ts_ns,
+        object out_ts_ns,
+        object out_order_id,
+        object out_side,
+        object out_price,
+        object out_qty,
+        object out_maker,
+    ):
+        cdef long long resting_side_code = SIDE_BID if taker_side_code == SIDE_ASK else SIDE_ASK
+        cdef _TypedLevelStore levels = self._levels(resting_side_code)
+        cdef Py_ssize_t index = levels._find_index(price)
+        if index < 0:
+            return
+        if levels._queues[index] is None:
+            levels._market_qty[index] = max(0, levels._market_qty[index] - qty)
+            if levels._market_qty[index] == 0:
+                levels._delete_index(index)
+            return
+        self._consume_queue_into_columns(
+            <CythonPriceLevelQueue>levels._queues[index],
+            qty,
+            ts_ns,
+            out_ts_ns,
+            out_order_id,
+            out_side,
+            out_price,
+            out_qty,
+            out_maker,
+        )
+        if levels._total_qty(index) == 0:
+            levels._delete_index(index)
+
+    cdef void _apply_limit_values(
+        self,
+        long long side_code,
+        long long price,
+        long long order_id,
+        long long qty,
+        long long ts_ns,
+    ):
+        cdef _TypedLevelStore levels = self._levels(side_code)
+        cdef Py_ssize_t index = levels._ensure_index(price, 0)
+        cdef CythonPriceLevelQueue queue = levels._promote_index(index)
+        self._orders._accept_order(order_id, side_code, price, qty, ts_ns)
+        queue.insert_our_order(order_id, qty, self.placement_ahead_fraction)
+
+    cdef bint _cancel_order_values(self, long long order_id):
+        cdef _OrderRecord record
+        cdef _TypedLevelStore levels
+        cdef Py_ssize_t index
+        cdef CythonPriceLevelQueue queue
+        cdef long long removed
+        if not self._orders._lookup_live_order(order_id, &record):
+            return False
+        levels = self._levels(record.side_code)
+        index = levels._find_index(record.price)
+        if index < 0 or levels._queues[index] is None:
+            self._orders._cancel_order(order_id)
+            return False
+        queue = <CythonPriceLevelQueue>levels._queues[index]
+        removed = queue._cancel_our_order(order_id)
+        self._orders._cancel_order(order_id)
+        if levels._total_qty(index) == 0:
+            levels._delete_index(index)
+        return removed > 0
+
+    cdef long long _reduce_order_values(self, long long order_id, long long qty):
+        cdef _OrderRecord record
+        cdef _TypedLevelStore levels
+        cdef Py_ssize_t index
+        cdef CythonPriceLevelQueue queue
+        cdef long long reduced
+        if qty <= 0:
+            raise ValueError("qty must be positive")
+        if not self._orders._lookup_live_order(order_id, &record):
+            return 0
+        levels = self._levels(record.side_code)
+        index = levels._find_index(record.price)
+        if index < 0 or levels._queues[index] is None:
+            return 0
+        queue = <CythonPriceLevelQueue>levels._queues[index]
+        reduced = queue._reduce_our_order(order_id, qty)
+        if reduced:
+            self._orders._apply_user_reduction(order_id, reduced)
+        if levels._total_qty(index) == 0:
+            levels._delete_index(index)
+        return reduced
+
+    cdef bint _replace_order_values(
+        self,
+        long long order_id,
+        long long new_side_code,
+        long long new_price,
+        long long new_qty,
+        long long ts_ns,
+    ):
+        cdef _OrderRecord record
+        cdef _TypedLevelStore old_levels
+        cdef _TypedLevelStore new_levels
+        cdef Py_ssize_t old_index
+        cdef Py_ssize_t new_index
+        cdef CythonPriceLevelQueue queue
+        cdef long long reduction
+        if new_price <= 0:
+            raise ValueError("price must be positive")
+        if new_qty <= 0:
+            raise ValueError("qty must be positive")
+        if ts_ns < 0:
+            raise ValueError("ts_ns must be non-negative")
+        if not self._orders._lookup_live_order(order_id, &record):
+            return False
+        old_levels = self._levels(record.side_code)
+        old_index = old_levels._find_index(record.price)
+        if old_index < 0 or old_levels._queues[old_index] is None:
+            return False
+        queue = <CythonPriceLevelQueue>old_levels._queues[old_index]
+
+        if (
+            record.side_code == new_side_code
+            and record.price == new_price
+            and new_qty <= record.remaining_qty
+        ):
+            reduction = record.remaining_qty - new_qty
+            if reduction:
+                queue._reduce_our_order(order_id, reduction)
+                self._orders._apply_user_reduction(order_id, reduction)
+                if old_levels._total_qty(old_index) == 0:
+                    old_levels._delete_index(old_index)
+            return True
+
+        queue._cancel_our_order(order_id)
+        if old_levels._total_qty(old_index) == 0:
+            old_levels._delete_index(old_index)
+        self._orders._replace_live_order(
+            order_id,
+            new_side_code,
+            new_price,
+            new_qty,
+            ts_ns,
+        )
+        new_levels = self._levels(new_side_code)
+        new_index = new_levels._ensure_index(new_price, 0)
+        queue = new_levels._promote_index(new_index)
+        queue.insert_our_order(order_id, new_qty, self.placement_ahead_fraction)
+        return True
+
+    cdef object _best_price(self, long long side_code):
+        cdef _TypedLevelStore levels = self._levels(side_code)
+        if levels._index_by_key.empty():
+            return None
+        return levels._price_from_key(deref(levels._index_by_key.begin()).first)
+
+    cdef list _apply_market_order_values(
+        self,
+        long long side_code,
+        long long order_id,
+        long long qty,
+        long long ts_ns,
+    ):
+        cdef long long remaining
+        cdef long long take
+        cdef long long resting_side_code
+        cdef _TypedLevelStore levels
+        cdef Py_ssize_t index
+        cdef long long price
+        cdef list fills = []
+        cdef object fill
+        if order_id <= 0:
+            raise ValueError("order_id must be positive")
+        if qty <= 0:
+            raise ValueError("qty must be positive")
+        if ts_ns < 0:
+            raise ValueError("ts_ns must be non-negative")
+
+        remaining = qty
+        resting_side_code = SIDE_ASK if side_code == SIDE_BID else SIDE_BID
+        levels = self._levels(resting_side_code)
+        while remaining:
+            index = levels._best_index()
+            if index < 0:
+                break
+            price = levels._prices[index]
+            take = levels._total_qty(index)
+            if take > remaining:
+                take = remaining
+            if take == 0:
+                levels._delete_index(index)
+                continue
+            fills.append(
+                FillEvent(
+                    ts_ns=ts_ns,
+                    order_id=order_id,
+                    side=_decode_side(side_code),
+                    price=price,
+                    qty=take,
+                    maker=False,
+                )
+            )
+            if levels._queues[index] is None:
+                levels._market_qty[index] = max(0, levels._market_qty[index] - take)
+            else:
+                for fill in (<CythonPriceLevelQueue>levels._queues[index]).consume_trade(take, ts_ns):
+                    self._orders._apply_fill(fill.order_id, fill.qty)
+                    fills.append(fill)
+            remaining -= take
+            if levels._total_qty(index) == 0:
+                levels._delete_index(index)
+        return fills
+
+    cdef void _apply_market_order_values_into_columns(
+        self,
+        long long side_code,
+        long long order_id,
+        long long qty,
+        long long ts_ns,
+        object out_ts_ns,
+        object out_order_id,
+        object out_side,
+        object out_price,
+        object out_qty,
+        object out_maker,
+    ):
+        cdef long long remaining
+        cdef long long take
+        cdef long long resting_side_code
+        cdef _TypedLevelStore levels
+        cdef Py_ssize_t index
+        cdef long long price
+        if order_id <= 0:
+            raise ValueError("order_id must be positive")
+        if qty <= 0:
+            raise ValueError("qty must be positive")
+        if ts_ns < 0:
+            raise ValueError("ts_ns must be non-negative")
+
+        remaining = qty
+        resting_side_code = SIDE_ASK if side_code == SIDE_BID else SIDE_BID
+        levels = self._levels(resting_side_code)
+        while remaining:
+            index = levels._best_index()
+            if index < 0:
+                break
+            price = levels._prices[index]
+            take = levels._total_qty(index)
+            if take > remaining:
+                take = remaining
+            if take == 0:
+                levels._delete_index(index)
+                continue
+            out_ts_ns.append(ts_ns)
+            out_order_id.append(order_id)
+            out_side.append(side_code)
+            out_price.append(price)
+            out_qty.append(take)
+            out_maker.append(0)
+            if levels._queues[index] is None:
+                levels._market_qty[index] = max(0, levels._market_qty[index] - take)
+            else:
+                self._consume_queue_into_columns(
+                    <CythonPriceLevelQueue>levels._queues[index],
+                    take,
+                    ts_ns,
+                    out_ts_ns,
+                    out_order_id,
+                    out_side,
+                    out_price,
+                    out_qty,
+                    out_maker,
+                )
+            remaining -= take
+            if levels._total_qty(index) == 0:
+                levels._delete_index(index)
+
+    cdef void _consume_queue_into_columns(
+        self,
+        CythonPriceLevelQueue queue,
+        long long qty,
+        long long ts_ns,
+        object out_ts_ns,
+        object out_order_id,
+        object out_side,
+        object out_price,
+        object out_qty,
+        object out_maker,
+    ):
+        cdef long long remaining
+        cdef long long take
+        cdef int owner
+        cdef long long order_id
+        if qty < 0:
+            raise ValueError("qty must be non-negative")
+        remaining = qty
+        while remaining and queue._active_size() > 0:
+            owner = queue.owners[queue.head]
+            take = queue.qtys[queue.head] if queue.qtys[queue.head] < remaining else remaining
+            if owner == OWNER_US:
+                order_id = queue.order_ids[queue.head]
+                out_ts_ns.append(ts_ns)
+                out_order_id.append(order_id)
+                out_side.append(queue.side_code)
+                out_price.append(queue.price)
+                out_qty.append(take)
+                out_maker.append(1)
+                queue._our_qty -= take
+                self._orders._apply_fill(order_id, take)
+            else:
+                queue._market_qty -= take
+            queue.qtys[queue.head] = queue.qtys[queue.head] - take
+            remaining -= take
+            if queue.qtys[queue.head] == 0:
+                queue._erase_chunk(queue.head)
 
 
 cdef class CythonReplayEngine:
@@ -1404,6 +2081,137 @@ cpdef tuple run_queue_replay_batches(
                 engine._replace_order_values(
                     action_order_id[action_index],
                     _decode_side(action_side[action_index]),
+                    action_price[action_index],
+                    action_qty[action_index],
+                    action_ts_ns[action_index],
+                )
+            else:
+                raise ValueError("unsupported action kind")
+            action_index += 1
+
+    return out_ts_ns, out_order_id, out_side, out_price, out_qty, out_maker
+
+
+cpdef tuple run_typed_queue_replay_batches(
+    long long[:] market_ts_ns,
+    long long[:] market_kind,
+    long long[:] market_side,
+    long long[:] market_price,
+    long long[:] market_qty,
+    long long[:] action_ts_ns,
+    long long[:] action_kind,
+    long long[:] action_order_id,
+    long long[:] action_side,
+    long long[:] action_price,
+    long long[:] action_qty,
+    double placement_ahead_fraction,
+    double optimistic_cancel_probability,
+):
+    """Run rows through the typed price-store replay backend."""
+    cdef Py_ssize_t market_size = market_ts_ns.shape[0]
+    cdef Py_ssize_t action_size = action_ts_ns.shape[0]
+    cdef Py_ssize_t market_index = 0
+    cdef Py_ssize_t action_index = 0
+    cdef CythonTypedReplayEngine engine = CythonTypedReplayEngine(None)
+
+    if (
+        market_kind.shape[0] != market_size
+        or market_side.shape[0] != market_size
+        or market_price.shape[0] != market_size
+        or market_qty.shape[0] != market_size
+    ):
+        raise ValueError("market batch fields must have matching lengths")
+    if (
+        action_kind.shape[0] != action_size
+        or action_order_id.shape[0] != action_size
+        or action_side.shape[0] != action_size
+        or action_price.shape[0] != action_size
+        or action_qty.shape[0] != action_size
+    ):
+        raise ValueError("action batch fields must have matching lengths")
+    if not 0.0 <= placement_ahead_fraction <= 1.0:
+        raise ValueError("placement_ahead_fraction must be between 0 and 1")
+    if not 0.0 <= optimistic_cancel_probability <= 1.0:
+        raise ValueError("optimistic_cancel_probability must be between 0 and 1")
+
+    engine.placement_ahead_fraction = placement_ahead_fraction
+    engine.optimistic_cancel_probability = optimistic_cancel_probability
+
+    out_ts_ns = array("q")
+    out_order_id = array("q")
+    out_side = array("q")
+    out_price = array("q")
+    out_qty = array("q")
+    out_maker = array("q")
+
+    while market_index < market_size or action_index < action_size:
+        if action_index >= action_size or (
+            market_index < market_size
+            and market_ts_ns[market_index] <= action_ts_ns[action_index]
+        ):
+            if market_kind[market_index] == KIND_BOOK:
+                engine._apply_book_values(
+                    market_side[market_index],
+                    market_price[market_index],
+                    market_qty[market_index],
+                    False,
+                )
+            elif market_kind[market_index] == KIND_BOOK_DELETE:
+                engine._apply_book_values(
+                    market_side[market_index],
+                    market_price[market_index],
+                    market_qty[market_index],
+                    True,
+                )
+            elif market_kind[market_index] == KIND_TRADE:
+                engine._apply_trade_values_into_columns(
+                    market_side[market_index],
+                    market_price[market_index],
+                    market_qty[market_index],
+                    market_ts_ns[market_index],
+                    out_ts_ns,
+                    out_order_id,
+                    out_side,
+                    out_price,
+                    out_qty,
+                    out_maker,
+                )
+            else:
+                raise ValueError("unsupported market event kind")
+            market_index += 1
+        else:
+            if action_kind[action_index] == ACTION_LIMIT:
+                engine._apply_limit_values(
+                    action_side[action_index],
+                    action_price[action_index],
+                    action_order_id[action_index],
+                    action_qty[action_index],
+                    action_ts_ns[action_index],
+                )
+            elif action_kind[action_index] == ACTION_MARKET:
+                engine._apply_market_order_values_into_columns(
+                    action_side[action_index],
+                    action_order_id[action_index],
+                    action_qty[action_index],
+                    action_ts_ns[action_index],
+                    out_ts_ns,
+                    out_order_id,
+                    out_side,
+                    out_price,
+                    out_qty,
+                    out_maker,
+                )
+            elif action_kind[action_index] == ACTION_CANCEL:
+                engine._cancel_order_values(action_order_id[action_index])
+            elif action_kind[action_index] == ACTION_REDUCE:
+                engine._reduce_order_values(
+                    action_order_id[action_index],
+                    action_qty[action_index],
+                )
+            elif action_kind[action_index] == ACTION_REPLACE:
+                engine._replace_order_values(
+                    action_order_id[action_index],
+                    action_side[action_index],
                     action_price[action_index],
                     action_qty[action_index],
                     action_ts_ns[action_index],

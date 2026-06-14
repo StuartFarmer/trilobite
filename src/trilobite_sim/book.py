@@ -7,9 +7,12 @@ from dataclasses import dataclass
 from trilobite_sim.events import (
     BookAction,
     BookLevelEvent,
+    CancelOrderAction,
     FillEvent,
     LimitOrderAction,
     MarketOrderAction,
+    ReduceOrderAction,
+    ReplaceOrderAction,
     Side,
     TradeEvent,
 )
@@ -171,6 +174,60 @@ class MarketReplayBook:
             ahead_fraction=self.config.placement_ahead_fraction,
         )
 
+    def cancel_order(self, action: CancelOrderAction) -> bool:
+        found = self._find_our_order(action.order_id)
+        if found is None:
+            return False
+        side, price, state, _qty = found
+        if state.queue is None:
+            return False
+        removed = state.queue.cancel_our_order(action.order_id)
+        if state.total_qty() == 0:
+            self._levels(side).pop(price, None)
+        return removed > 0
+
+    def reduce_order(self, action: ReduceOrderAction) -> int:
+        found = self._find_our_order(action.order_id)
+        if found is None:
+            return 0
+        side, price, state, _qty = found
+        if state.queue is None:
+            return 0
+        reduced = state.queue.reduce_our_order(action.order_id, action.qty)
+        if state.total_qty() == 0:
+            self._levels(side).pop(price, None)
+        return reduced
+
+    def replace_order(self, action: ReplaceOrderAction) -> bool:
+        found = self._find_our_order(action.order_id)
+        if found is None:
+            return False
+        side, price, state, current_qty = found
+        if state.queue is None:
+            return False
+
+        if side is action.side and price == action.price and action.qty <= current_qty:
+            reduction = current_qty - action.qty
+            if reduction:
+                state.queue.reduce_our_order(action.order_id, reduction)
+                if state.total_qty() == 0:
+                    self._levels(side).pop(price, None)
+            return True
+
+        state.queue.cancel_our_order(action.order_id)
+        if state.total_qty() == 0:
+            self._levels(side).pop(price, None)
+        self.apply_limit_order(
+            LimitOrderAction(
+                ts_ns=action.ts_ns,
+                order_id=action.order_id,
+                side=action.side,
+                price=action.price,
+                qty=action.qty,
+            )
+        )
+        return True
+
     def apply_market_order(self, action: MarketOrderAction) -> list[FillEvent]:
         remaining = action.qty
         fills: list[FillEvent] = []
@@ -220,6 +277,19 @@ class MarketReplayBook:
         if side is Side.BID:
             return self.best_bid()
         return self.best_ask()
+
+    def _find_our_order(
+        self,
+        order_id: int,
+    ) -> tuple[Side, int, BookLevelState, int] | None:
+        for side, levels in ((Side.BID, self._bids), (Side.ASK, self._asks)):
+            for price, state in levels.items():
+                if state.queue is None:
+                    continue
+                qty = state.queue.our_order_qty(order_id)
+                if qty is not None:
+                    return side, price, state, qty
+        return None
 
     def _consume_level(
         self,

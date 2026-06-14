@@ -1,5 +1,9 @@
 # T16: Golden Lifecycle Fixtures
 
+## Status
+
+Complete
+
 ## Goal
 
 Create small, deterministic lifecycle fixtures.
@@ -17,3 +21,6 @@ Create small, deterministic lifecycle fixtures.
 
 - Fixtures run through Python and Cython parity tests.
 
+## Result
+
+Added `tests/fixtures/lifecycle_replay/cancel_reduce_replace.json` and `tests/test_lifecycle_replay_fixtures.py`, running the same fixture through Python and Cython backends.

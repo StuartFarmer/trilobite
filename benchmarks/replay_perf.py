@@ -26,7 +26,14 @@ from trilobite_sim.cython_events import (
 )
 from trilobite_sim.cython_reference import run_quoteable_spread_reference
 from trilobite_sim.engine import PythonReplayEngine
-from trilobite_sim.events import BookLevelEvent, LimitOrderAction, Side, TradeEvent
+from trilobite_sim.events import (
+    BookLevelEvent,
+    LimitOrderAction,
+    ReduceOrderAction,
+    ReplaceOrderAction,
+    Side,
+    TradeEvent,
+)
 from trilobite_sim.merge import merge_market_streams
 from trilobite_sim.replay import run_replay
 from trilobite_sim.strategy import NoopStrategy, OneShotLimitStrategy
@@ -129,6 +136,48 @@ def queue_replay_payload(count: int):
     events.extend(
         TradeEvent(ts_ns=index + 2, taker_side=Side.ASK, price=100, qty=1)
         for index in range(count)
+    )
+    return events, actions
+
+
+def lifecycle_replay_payload(count: int):
+    order_count = max(1, count // 4)
+    events: list[BookLevelEvent | TradeEvent] = [
+        BookLevelEvent(ts_ns=0, side=Side.BID, price=100, qty=order_count * 10),
+        BookLevelEvent(ts_ns=1, side=Side.BID, price=99, qty=order_count * 10),
+    ]
+    actions = []
+    ts_ns = 2
+    for order_id in range(1, order_count + 1):
+        actions.append(
+            LimitOrderAction(
+                ts_ns=ts_ns,
+                order_id=order_id,
+                side=Side.BID,
+                price=100,
+                qty=5,
+            )
+        )
+        actions.append(
+            ReduceOrderAction(ts_ns=ts_ns + 1, order_id=order_id, qty=1)
+        )
+        actions.append(
+            ReplaceOrderAction(
+                ts_ns=ts_ns + 2,
+                order_id=order_id,
+                side=Side.BID,
+                price=99,
+                qty=4,
+            )
+        )
+        ts_ns += 3
+    events.append(
+        TradeEvent(
+            ts_ns=ts_ns + 1,
+            taker_side=Side.ASK,
+            price=99,
+            qty=order_count * 20,
+        )
     )
     return events, actions
 
@@ -312,6 +361,62 @@ def bench_cython_queue_batch(payload) -> int:
     return len(market_batch) + len(action_batch) + len(out[0])
 
 
+def bench_python_lifecycle_replay(payload) -> int:
+    events, actions = payload
+    backend = PythonReplayEngine(QueueConfig(placement_ahead_fraction=0.5))
+    fills = 0
+    action_index = 0
+    for event in events:
+        while action_index < len(actions) and actions[action_index].ts_ns < event.ts_ns:
+            fills += len(backend.apply_order_action(actions[action_index]))
+            action_index += 1
+        fills += len(backend.apply_market_event(event))
+    while action_index < len(actions):
+        fills += len(backend.apply_order_action(actions[action_index]))
+        action_index += 1
+    return len(events) + len(actions) + fills
+
+
+def bench_cython_lifecycle_batch(payload) -> int:
+    queue_backend, market_batch, action_batch = payload
+    out = queue_backend.run_queue_replay_batches(
+        market_batch.ts_ns,
+        market_batch.kind,
+        market_batch.side,
+        market_batch.price,
+        market_batch.qty,
+        action_batch.ts_ns,
+        action_batch.kind,
+        action_batch.order_id,
+        action_batch.side,
+        action_batch.price,
+        action_batch.qty,
+        0.5,
+        0.0,
+    )
+    return len(market_batch) + len(action_batch) + len(out[0])
+
+
+def bench_cython_typed_queue_batch(payload) -> int:
+    queue_backend, market_batch, action_batch = payload
+    out = queue_backend.run_typed_queue_replay_batches(
+        market_batch.ts_ns,
+        market_batch.kind,
+        market_batch.side,
+        market_batch.price,
+        market_batch.qty,
+        action_batch.ts_ns,
+        action_batch.kind,
+        action_batch.order_id,
+        action_batch.side,
+        action_batch.price,
+        action_batch.qty,
+        0.5,
+        0.0,
+    )
+    return len(market_batch) + len(action_batch) + len(out[0])
+
+
 def bench_cython_one_shot_replay(payload) -> int:
     queue_backend, market_batch, order_qty = payload
     actions, fills = queue_backend.run_one_shot_limit_replay_batches(
@@ -328,6 +433,17 @@ def bench_cython_one_shot_replay(payload) -> int:
         0.0,
     )
     return len(market_batch) + len(actions[0]) + len(fills[0])
+
+
+def bench_cython_typed_book_updates(payload) -> int:
+    queue_backend, market_batch = payload
+    queue_backend.run_typed_book_event_batches(
+        market_batch.kind,
+        market_batch.side,
+        market_batch.price,
+        market_batch.qty,
+    )
+    return len(market_batch)
 
 
 def bench_compiled_apply_book_updates(payload) -> int:
@@ -499,6 +615,11 @@ def run_suite(count: int) -> None:
         lambda: queue_replay_payload(count)[0],
         bench_python_replay_oneshot,
     )
+    time_case(
+        "python_lifecycle_replay",
+        lambda: lifecycle_replay_payload(count),
+        bench_python_lifecycle_replay,
+    )
     queue_backend = cython_queue_backend_module()
     if queue_backend is None:
         print("cython_queue_backend        unavailable")
@@ -517,9 +638,41 @@ def run_suite(count: int) -> None:
             bench_cython_queue_batch,
         )
         time_case(
+            "cython_typed_queue_hot",
+            lambda: (queue_backend, market_batch, action_batch),
+            bench_cython_typed_queue_batch,
+        )
+        time_case(
             "cython_replay_oneshot_hot",
             lambda: (queue_backend, market_batch, len(events)),
             bench_cython_one_shot_replay,
+        )
+        typed_book_batch = market_events_to_cython_batch(book_update_events(count))
+        time_case(
+            "cython_typed_book_hot",
+            lambda: (queue_backend, typed_book_batch),
+            bench_cython_typed_book_updates,
+        )
+        lifecycle_events, lifecycle_actions = lifecycle_replay_payload(count)
+        lifecycle_market_batch = market_events_to_cython_batch(lifecycle_events)
+        lifecycle_action_batch = order_actions_to_cython_batch(lifecycle_actions)
+        time_case(
+            "cython_lifecycle_hot",
+            lambda: (
+                queue_backend,
+                lifecycle_market_batch,
+                lifecycle_action_batch,
+            ),
+            bench_cython_lifecycle_batch,
+        )
+        time_case(
+            "cython_typed_lifecycle_hot",
+            lambda: (
+                queue_backend,
+                lifecycle_market_batch,
+                lifecycle_action_batch,
+            ),
+            bench_cython_typed_queue_batch,
         )
     backend_factory = compiled_backend_factory()
     if backend_factory is None:

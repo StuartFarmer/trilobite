@@ -14,7 +14,11 @@ from trilobite_sim.engine import PythonReplayEngine
 from trilobite_sim.events import (
     BookAction,
     BookLevelEvent,
+    CancelOrderAction,
     LimitOrderAction,
+    MarketOrderAction,
+    ReduceOrderAction,
+    ReplaceOrderAction,
     Side,
     TradeEvent,
 )
@@ -36,13 +40,20 @@ except ModuleNotFoundError:
 )
 class CythonBackendContractTests(unittest.TestCase):
     def test_backend_exposes_replay_engine_contract(self):
-        from trilobite_sim_cython.queue_backend import CythonReplayEngine
+        from trilobite_sim_cython.queue_backend import (
+            CythonReplayEngine,
+            CythonTypedReplayEngine,
+        )
 
         backend = CythonReplayEngine(QueueConfig())
+        typed_backend = CythonTypedReplayEngine(QueueConfig())
 
         self.assertTrue(callable(backend.apply_market_event))
         self.assertTrue(callable(backend.apply_order_action))
         self.assertTrue(callable(backend.snapshot))
+        self.assertTrue(callable(typed_backend.apply_market_event))
+        self.assertTrue(callable(typed_backend.apply_order_action))
+        self.assertTrue(callable(typed_backend.snapshot))
 
     def test_supported_fixtures_are_advertised(self):
         from trilobite_sim_cython.queue_backend import CythonReplayEngine
@@ -214,6 +225,284 @@ class CythonBackendContractTests(unittest.TestCase):
                     tuple(zip(*out)),
                     reference_fill_rows(config, market_events, order_actions),
                 )
+
+    def test_market_order_object_path_matches_python_reference(self):
+        from trilobite_sim_cython.queue_backend import CythonReplayEngine
+
+        config = QueueConfig()
+        market_events = [
+            BookLevelEvent(ts_ns=1, side=Side.ASK, price=101, qty=5),
+            BookLevelEvent(ts_ns=2, side=Side.ASK, price=102, qty=7),
+        ]
+        order_actions = [
+            MarketOrderAction(ts_ns=3, order_id=50, side=Side.BID, qty=9)
+        ]
+
+        python_backend = PythonReplayEngine(config)
+        cython_backend = CythonReplayEngine(config)
+        python_fills = []
+        cython_fills = []
+        for event in market_events:
+            python_fills.extend(python_backend.apply_market_event(event))
+            cython_fills.extend(cython_backend.apply_market_event(event))
+        for action in order_actions:
+            python_fills.extend(python_backend.apply_order_action(action))
+            cython_fills.extend(cython_backend.apply_order_action(action))
+
+        self.assertEqual(
+            [normalize_fill(fill) for fill in cython_fills],
+            [normalize_fill(fill) for fill in python_fills],
+        )
+        self.assertEqual(cython_backend.snapshot(Side.ASK, 101), ())
+        self.assertEqual(
+            cython_backend.snapshot(Side.ASK, 102),
+            (("market", 3, None),),
+        )
+
+    def test_market_order_batch_path_matches_python_reference(self):
+        from trilobite_sim_cython.queue_backend import run_queue_replay_batches
+
+        config = QueueConfig(placement_ahead_fraction=0.0)
+        market_events = [
+            BookLevelEvent(ts_ns=1, side=Side.ASK, price=101, qty=5),
+            BookLevelEvent(ts_ns=2, side=Side.ASK, price=102, qty=7),
+        ]
+        order_actions = [
+            LimitOrderAction(
+                ts_ns=3,
+                order_id=10,
+                side=Side.ASK,
+                price=101,
+                qty=2,
+            ),
+            MarketOrderAction(ts_ns=4, order_id=50, side=Side.BID, qty=8),
+        ]
+        market_batch = market_events_to_cython_batch(market_events)
+        action_batch = order_actions_to_cython_batch(order_actions)
+
+        out = run_queue_replay_batches(
+            market_batch.ts_ns,
+            market_batch.kind,
+            market_batch.side,
+            market_batch.price,
+            market_batch.qty,
+            action_batch.ts_ns,
+            action_batch.kind,
+            action_batch.order_id,
+            action_batch.side,
+            action_batch.price,
+            action_batch.qty,
+            config.placement_ahead_fraction,
+            config.optimistic_cancel_probability,
+        )
+
+        self.assertEqual(
+            tuple(zip(*out)),
+            reference_fill_rows(config, market_events, order_actions),
+        )
+
+    def test_market_order_partial_and_empty_book_behavior(self):
+        from trilobite_sim_cython.queue_backend import CythonReplayEngine
+
+        backend = CythonReplayEngine(QueueConfig())
+        backend.apply_market_event(
+            BookLevelEvent(ts_ns=1, side=Side.BID, price=100, qty=3)
+        )
+
+        partial = backend.apply_order_action(
+            MarketOrderAction(ts_ns=2, order_id=50, side=Side.ASK, qty=5)
+        )
+        empty = backend.apply_order_action(
+            MarketOrderAction(ts_ns=3, order_id=51, side=Side.ASK, qty=5)
+        )
+
+        self.assertEqual(
+            [normalize_fill(fill) for fill in partial],
+            [
+                {
+                    "ts_ns": 2,
+                    "order_id": 50,
+                    "side": "ask",
+                    "price": 100,
+                    "qty": 3,
+                    "maker": False,
+                }
+            ],
+        )
+        self.assertEqual(empty, [])
+
+    def test_lifecycle_object_path_matches_python_reference(self):
+        from trilobite_sim_cython.queue_backend import CythonReplayEngine
+
+        config = QueueConfig(placement_ahead_fraction=0.5)
+        market_events = [
+            BookLevelEvent(ts_ns=1, side=Side.BID, price=100, qty=10),
+            BookLevelEvent(ts_ns=2, side=Side.ASK, price=101, qty=10),
+        ]
+        order_actions = [
+            LimitOrderAction(ts_ns=3, order_id=1, side=Side.BID, price=100, qty=5),
+            ReduceOrderAction(ts_ns=4, order_id=1, qty=2),
+            ReplaceOrderAction(
+                ts_ns=5,
+                order_id=1,
+                side=Side.BID,
+                price=99,
+                qty=4,
+            ),
+            CancelOrderAction(ts_ns=6, order_id=1),
+        ]
+
+        python_backend = PythonReplayEngine(config)
+        cython_backend = CythonReplayEngine(config)
+        for event in market_events:
+            python_backend.apply_market_event(event)
+            cython_backend.apply_market_event(event)
+        for action in order_actions:
+            self.assertEqual(
+                [normalize_fill(fill) for fill in cython_backend.apply_order_action(action)],
+                [normalize_fill(fill) for fill in python_backend.apply_order_action(action)],
+            )
+
+        self.assertEqual(
+            cython_backend.snapshot(Side.BID, 100),
+            python_backend.snapshot(Side.BID, 100),
+        )
+        self.assertEqual(
+            cython_backend.snapshot(Side.BID, 99),
+            python_backend.snapshot(Side.BID, 99),
+        )
+
+    def test_lifecycle_batch_path_matches_python_reference(self):
+        from trilobite_sim_cython.queue_backend import run_queue_replay_batches
+
+        config = QueueConfig(placement_ahead_fraction=0.5)
+        market_events = [
+            BookLevelEvent(ts_ns=1, side=Side.BID, price=100, qty=10),
+            BookLevelEvent(ts_ns=2, side=Side.BID, price=99, qty=8),
+            TradeEvent(ts_ns=7, taker_side=Side.ASK, price=99, qty=12),
+        ]
+        order_actions = [
+            LimitOrderAction(ts_ns=3, order_id=1, side=Side.BID, price=100, qty=5),
+            ReduceOrderAction(ts_ns=4, order_id=1, qty=2),
+            ReplaceOrderAction(
+                ts_ns=5,
+                order_id=1,
+                side=Side.BID,
+                price=99,
+                qty=4,
+            ),
+        ]
+        market_batch = market_events_to_cython_batch(market_events)
+        action_batch = order_actions_to_cython_batch(order_actions)
+
+        out = run_queue_replay_batches(
+            market_batch.ts_ns,
+            market_batch.kind,
+            market_batch.side,
+            market_batch.price,
+            market_batch.qty,
+            action_batch.ts_ns,
+            action_batch.kind,
+            action_batch.order_id,
+            action_batch.side,
+            action_batch.price,
+            action_batch.qty,
+            config.placement_ahead_fraction,
+            config.optimistic_cancel_probability,
+        )
+
+        self.assertEqual(
+            tuple(zip(*out)),
+            reference_fill_rows(config, market_events, order_actions),
+        )
+
+    def test_typed_engine_object_path_matches_python_reference(self):
+        from trilobite_sim_cython.queue_backend import CythonTypedReplayEngine
+
+        config = QueueConfig(placement_ahead_fraction=0.5)
+        market_events = [
+            BookLevelEvent(ts_ns=1, side=Side.BID, price=100, qty=10),
+            BookLevelEvent(ts_ns=2, side=Side.BID, price=99, qty=8),
+            TradeEvent(ts_ns=7, taker_side=Side.ASK, price=99, qty=12),
+        ]
+        order_actions = [
+            LimitOrderAction(ts_ns=3, order_id=1, side=Side.BID, price=100, qty=5),
+            ReduceOrderAction(ts_ns=4, order_id=1, qty=2),
+            ReplaceOrderAction(
+                ts_ns=5,
+                order_id=1,
+                side=Side.BID,
+                price=99,
+                qty=4,
+            ),
+        ]
+
+        python_backend = PythonReplayEngine(config)
+        typed_backend = CythonTypedReplayEngine(config)
+        python_fills = []
+        typed_fills = []
+        action_index = 0
+        for event in market_events:
+            while (
+                action_index < len(order_actions)
+                and order_actions[action_index].ts_ns < event.ts_ns
+            ):
+                python_fills.extend(
+                    python_backend.apply_order_action(order_actions[action_index])
+                )
+                typed_fills.extend(
+                    typed_backend.apply_order_action(order_actions[action_index])
+                )
+                action_index += 1
+            python_fills.extend(python_backend.apply_market_event(event))
+            typed_fills.extend(typed_backend.apply_market_event(event))
+
+        self.assertEqual(
+            [normalize_fill(fill) for fill in typed_fills],
+            [normalize_fill(fill) for fill in python_fills],
+        )
+        self.assertEqual(
+            typed_backend.snapshot(Side.BID, 99),
+            python_backend.snapshot(Side.BID, 99),
+        )
+
+    def test_typed_batch_path_matches_python_reference(self):
+        from trilobite_sim_cython.queue_backend import run_typed_queue_replay_batches
+
+        config = QueueConfig(placement_ahead_fraction=0.5)
+        market_events = [
+            BookLevelEvent(ts_ns=1, side=Side.ASK, price=101, qty=5),
+            BookLevelEvent(ts_ns=2, side=Side.ASK, price=102, qty=7),
+            TradeEvent(ts_ns=7, taker_side=Side.BID, price=101, qty=6),
+        ]
+        order_actions = [
+            LimitOrderAction(ts_ns=3, order_id=10, side=Side.ASK, price=101, qty=4),
+            ReduceOrderAction(ts_ns=4, order_id=10, qty=1),
+            MarketOrderAction(ts_ns=5, order_id=50, side=Side.BID, qty=8),
+        ]
+        market_batch = market_events_to_cython_batch(market_events)
+        action_batch = order_actions_to_cython_batch(order_actions)
+
+        out = run_typed_queue_replay_batches(
+            market_batch.ts_ns,
+            market_batch.kind,
+            market_batch.side,
+            market_batch.price,
+            market_batch.qty,
+            action_batch.ts_ns,
+            action_batch.kind,
+            action_batch.order_id,
+            action_batch.side,
+            action_batch.price,
+            action_batch.qty,
+            config.placement_ahead_fraction,
+            config.optimistic_cancel_probability,
+        )
+
+        self.assertEqual(
+            tuple(zip(*out)),
+            reference_fill_rows(config, market_events, order_actions),
+        )
 
 
 def run_fixture(backend_factory, fixture):

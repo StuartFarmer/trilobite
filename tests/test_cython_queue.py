@@ -230,6 +230,38 @@ class CythonQueueMechanicsTests(unittest.TestCase):
         self.assertEqual(level.visible_market_qty(), 100)
         self.assertEqual(level.our_qty(), 5)
 
+    def test_cancel_our_order_removes_matching_chunk(self):
+        level = self.level(side=Side.BID, price=100, market_qty=100)
+        level.insert_our_order(order_id=1, qty=5, ahead_fraction=0.5)
+
+        self.assertTrue(level.has_our_order(1))
+        self.assertEqual(level.cancel_our_order(1), 5)
+        self.assertFalse(level.has_our_order(1))
+        self.assertEqual(level.our_qty(), 0)
+        self.assertEqual(
+            level.snapshot(),
+            (("market", 50, None), ("market", 50, None)),
+        )
+
+    def test_reduce_our_order_keeps_position(self):
+        level = self.level(side=Side.ASK, price=101, market_qty=100)
+        level.insert_our_order(order_id=1, qty=5, ahead_fraction=0.5)
+
+        self.assertEqual(level.reduce_our_order(1, 2), 2)
+        self.assertEqual(level.our_order_qty(1), 3)
+        self.assertEqual(
+            level.snapshot(),
+            (("market", 50, None), ("us", 3, 1), ("market", 50, None)),
+        )
+
+    def test_reduce_our_order_to_zero_removes_chunk(self):
+        level = self.level(side=Side.ASK, price=101, market_qty=100)
+        level.insert_our_order(order_id=1, qty=5, ahead_fraction=0.5)
+
+        self.assertEqual(level.reduce_our_order(1, 99), 5)
+        self.assertIsNone(level.our_order_qty(1))
+        self.assertEqual(level.our_qty(), 0)
+
     def level(self, *, side, price, market_qty):
         from trilobite_sim_cython.queue_backend import CythonPriceLevelQueue
 

@@ -1,5 +1,9 @@
 # T7: Order Record And Status
 
+## Status
+
+Complete
+
 ## Goal
 
 Define typed order state for the compiled backend.
@@ -13,3 +17,6 @@ Define typed order state for the compiled backend.
 
 - Python can inspect order records after replay.
 
+## Result
+
+Added typed `_OrderRecord` and exported order status constants for open, partial, filled, cancelled, and replaced states.

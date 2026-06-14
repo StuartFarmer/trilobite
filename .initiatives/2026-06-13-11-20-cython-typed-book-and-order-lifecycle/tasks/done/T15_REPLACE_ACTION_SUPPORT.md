@@ -1,5 +1,9 @@
 # T15: Replace Action Support
 
+## Status
+
+Complete
+
 ## Goal
 
 Implement compiled replace behavior with explicit priority rules.
@@ -15,3 +19,6 @@ Implement compiled replace behavior with explicit priority rules.
 
 - Replace semantics are documented and parity-tested.
 
+## Result
+
+Added `ReplaceOrderAction`. Same-price reduction keeps priority; price changes and size increases are implemented as cancel-plus-new.

@@ -7,11 +7,14 @@ from typing import Protocol
 from trilobite_sim.book import MarketReplayBook, QueueConfig
 from trilobite_sim.events import (
     BookLevelEvent,
+    CancelOrderAction,
     FillEvent,
     LimitOrderAction,
     MarketOrderAction,
     MarketEvent,
     OrderAction,
+    ReduceOrderAction,
+    ReplaceOrderAction,
     Side,
     TradeEvent,
 )
@@ -53,6 +56,15 @@ class PythonReplayEngine:
             return []
         if isinstance(action, MarketOrderAction):
             return self.book.apply_market_order(action)
+        if isinstance(action, CancelOrderAction):
+            self.book.cancel_order(action)
+            return []
+        if isinstance(action, ReduceOrderAction):
+            self.book.reduce_order(action)
+            return []
+        if isinstance(action, ReplaceOrderAction):
+            self.book.replace_order(action)
+            return []
         raise NotImplementedError(f"unsupported order action: {action!r}")
 
     def snapshot(self, side: Side, price: int) -> Snapshot:
