@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
+from typing import Any
 
 
 class Side(Enum):
@@ -18,6 +19,30 @@ class BookAction(Enum):
 
     SET = "set"
     DELETE = "delete"
+
+
+@dataclass(frozen=True, slots=True)
+class Event:
+    """Generic timestamped event with a dict payload."""
+
+    ts_ns: int
+    type: str
+    payload: dict[str, Any] = field(default_factory=dict)
+    symbol: str | None = None
+    source: str | None = None
+    seq: int | None = None
+    meta: dict[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        _require_non_negative("ts_ns", self.ts_ns)
+        if not isinstance(self.type, str):
+            raise TypeError("type must be a str")
+        if not self.type:
+            raise ValueError("type must be non-empty")
+        if not isinstance(self.payload, dict):
+            raise TypeError("payload must be a dict")
+        if not isinstance(self.meta, dict):
+            raise TypeError("meta must be a dict")
 
 
 @dataclass(frozen=True, slots=True)

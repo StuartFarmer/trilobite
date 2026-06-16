@@ -53,6 +53,14 @@ class CythonEventBatchTests(unittest.TestCase):
             )
 
     def test_event_batch_rejects_non_int_arrays(self):
+        with self.assertRaisesRegex(TypeError, "ts_ns must be an array"):
+            CythonEventBatch(
+                ts_ns=[],  # type: ignore[arg-type]
+                kind=array("q"),
+                side=array("q"),
+                price=array("q"),
+                qty=array("q"),
+            )
         with self.assertRaisesRegex(TypeError, "array\\('q'\\)"):
             CythonEventBatch(
                 ts_ns=array("i"),
@@ -67,6 +75,8 @@ class CythonEventBatchTests(unittest.TestCase):
         self.assertEqual(encode_side(Side.ASK), SIDE_ASK)
         self.assertEqual(decode_side(SIDE_BID), Side.BID)
         self.assertEqual(decode_side(SIDE_ASK), Side.ASK)
+        with self.assertRaisesRegex(ValueError, "unsupported side"):
+            encode_side(object())  # type: ignore[arg-type]
         with self.assertRaisesRegex(ValueError, "unsupported encoded side"):
             decode_side(99)
 
@@ -106,6 +116,26 @@ class CythonEventBatchTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "matching lengths"):
             CythonOrderActionBatch(
                 ts_ns=array("q", [1]),
+                kind=array("q"),
+                order_id=array("q"),
+                side=array("q"),
+                price=array("q"),
+                qty=array("q"),
+            )
+
+    def test_order_action_batch_rejects_non_array_fields(self):
+        with self.assertRaisesRegex(TypeError, "ts_ns must be an array"):
+            CythonOrderActionBatch(
+                ts_ns=[],  # type: ignore[arg-type]
+                kind=array("q"),
+                order_id=array("q"),
+                side=array("q"),
+                price=array("q"),
+                qty=array("q"),
+            )
+        with self.assertRaisesRegex(TypeError, "array\\('q'\\)"):
+            CythonOrderActionBatch(
+                ts_ns=array("i"),
                 kind=array("q"),
                 order_id=array("q"),
                 side=array("q"),
@@ -226,10 +256,38 @@ class CythonEventBatchTests(unittest.TestCase):
             ),
         )
 
+    def test_action_batch_rejects_unsupported_kind(self):
+        batch = CythonOrderActionBatch(
+            ts_ns=array("q", [1]),
+            kind=array("q", [99]),
+            order_id=array("q", [10]),
+            side=array("q", [0]),
+            price=array("q", [0]),
+            qty=array("q", [0]),
+        )
+
+        with self.assertRaisesRegex(ValueError, "unsupported action kind"):
+            actions_from_cython_batch(batch)
+
+    def test_order_action_adapter_rejects_unsupported_actions(self):
+        with self.assertRaisesRegex(TypeError, "unsupported order action"):
+            order_actions_to_cython_batch([object()])  # type: ignore[list-item]
+
     def test_fill_batch_rejects_mismatched_lengths(self):
         with self.assertRaisesRegex(ValueError, "matching lengths"):
             CythonFillBatch(
                 ts_ns=array("q", [1]),
+                order_id=array("q"),
+                side=array("q"),
+                price=array("q"),
+                qty=array("q"),
+                maker=array("q"),
+            )
+
+    def test_fill_batch_rejects_non_array_fields(self):
+        with self.assertRaisesRegex(TypeError, "ts_ns must be an array"):
+            CythonFillBatch(
+                ts_ns=[],  # type: ignore[arg-type]
                 order_id=array("q"),
                 side=array("q"),
                 price=array("q"),
@@ -318,6 +376,7 @@ class CythonEventBatchTests(unittest.TestCase):
 
         actions = run_quoteable_spread_reference(batch, max_spread=2, order_qty=7)
 
+        self.assertEqual(len(actions), 2)
         self.assertEqual(
             actions.rows(),
             (
@@ -325,6 +384,31 @@ class CythonEventBatchTests(unittest.TestCase):
                 (5, ACTION_QUOTE_BID, SIDE_BID, 100, 7),
             ),
         )
+
+    def test_reference_loop_handles_top_of_book_deletions(self):
+        batch = CythonEventBatch(
+            ts_ns=array("q", [1, 2, 3, 4]),
+            kind=array("q", [KIND_BOOK, KIND_BOOK, KIND_BOOK, KIND_BOOK]),
+            side=array("q", [SIDE_BID, SIDE_ASK, SIDE_BID, SIDE_ASK]),
+            price=array("q", [100, 101, 100, 101]),
+            qty=array("q", [10, 10, 0, 0]),
+        )
+
+        actions = run_quoteable_spread_reference(batch, max_spread=2, order_qty=7)
+
+        self.assertEqual(actions.rows(), ((2, ACTION_QUOTE_BID, SIDE_BID, 100, 7),))
+
+    def test_reference_loop_rejects_unsupported_encoded_side(self):
+        batch = CythonEventBatch(
+            ts_ns=array("q", [1]),
+            kind=array("q", [KIND_BOOK]),
+            side=array("q", [99]),
+            price=array("q", [100]),
+            qty=array("q", [10]),
+        )
+
+        with self.assertRaisesRegex(ValueError, "unsupported encoded side"):
+            run_quoteable_spread_reference(batch, max_spread=2, order_qty=7)
 
     def test_reference_loop_validates_parameters(self):
         batch = CythonEventBatch.empty()

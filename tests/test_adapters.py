@@ -10,6 +10,7 @@ from trilobite_sim.adapters import (
     parse_order_book_line,
     parse_trade_row,
     seconds_to_ns,
+    event_ts,
 )
 from trilobite_sim.events import BookAction, Side
 
@@ -86,6 +87,47 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(decimal_to_int("75723.20", 10), 757_232)
         self.assertEqual(decimal_to_int("0.001", 1_000_000), 1_000)
         self.assertEqual(seconds_to_ns("1.25"), 1_250_000_000)
+
+    def test_decimal_helpers_reject_unrepresentable_values(self):
+        with self.assertRaises(ValueError):
+            decimal_to_int("1", 0)
+        with self.assertRaises(ValueError):
+            decimal_to_int("1.25", 10)
+        with self.assertRaises(ValueError):
+            seconds_to_ns("1.0000000001")
+
+    def test_parse_trade_side_rejects_unknown_side(self):
+        with self.assertRaises(ValueError):
+            parse_trade_row(
+                {
+                    "timestamp": "1",
+                    "side": "Hold",
+                    "size": "1",
+                    "price": "1",
+                }
+            )
+
+    def test_iter_order_book_file_skips_blank_lines(self):
+        path = Path("/tmp/trilobite_blank_order_book.jsonl")
+        path.write_text(
+            "\n"
+            + json.dumps(
+                {
+                    "ts": 1,
+                    "data": {
+                        "seq": 1,
+                        "b": [["100", "1"]],
+                        "a": [],
+                    },
+                }
+            )
+            + "\n"
+        )
+
+        events = list(iter_order_book_file(path, price_scale=1, qty_scale=1))
+
+        self.assertEqual(len(events), 1)
+        self.assertEqual(event_ts(events[0]), 1_000_000)
 
     def test_sample_files_adapter_smoke(self):
         order_book_events = list(iter_order_book_file("order_book_example.jsonl"))

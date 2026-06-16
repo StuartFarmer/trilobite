@@ -17,6 +17,12 @@ except ModuleNotFoundError:
     "Cython queue backend extension is not built",
 )
 class CythonQueueMechanicsTests(unittest.TestCase):
+    def test_price_level_queue_validation(self):
+        with self.assertRaises(ValueError):
+            self.level(side=Side.BID, price=0, market_qty=0)
+        with self.assertRaises(ValueError):
+            self.level(side=Side.BID, price=100, market_qty=-1)
+
     def test_insert_splits_market_chunk(self):
         level = self.level(side=Side.BID, price=100, market_qty=100)
 
@@ -72,6 +78,25 @@ class CythonQueueMechanicsTests(unittest.TestCase):
                 ("market", 10, None),
             ),
         )
+
+    def test_market_add_merges_when_only_market_chunk_exists(self):
+        level = self.level(side=Side.BID, price=100, market_qty=100)
+
+        level.append_market(10)
+
+        self.assertEqual(level.snapshot(), (("market", 110, None),))
+
+    def test_market_add_rejects_non_positive_qty(self):
+        level = self.level(side=Side.BID, price=100, market_qty=100)
+
+        with self.assertRaises(ValueError):
+            level.append_market(0)
+
+    def test_insert_rejects_invalid_ahead_fraction(self):
+        level = self.level(side=Side.BID, price=100, market_qty=100)
+
+        with self.assertRaises(ValueError):
+            level.insert_our_order(order_id=1, qty=1, ahead_fraction=-0.1)
 
     def test_pessimistic_reduce_behind_first(self):
         level = self.level(side=Side.BID, price=100, market_qty=100)
@@ -182,6 +207,18 @@ class CythonQueueMechanicsTests(unittest.TestCase):
             ),
         )
 
+    def test_reduce_market_validation_and_zero_noop(self):
+        level = self.level(side=Side.BID, price=100, market_qty=100)
+
+        with self.assertRaises(ValueError):
+            level.reduce_market(-1, optimistic_cancel_probability=0.0)
+        with self.assertRaises(ValueError):
+            level.reduce_market(1, optimistic_cancel_probability=-0.1)
+        with self.assertRaises(ValueError):
+            level.reduce_market(1, optimistic_cancel_probability=1.1)
+        self.assertEqual(level.reduce_market(0, optimistic_cancel_probability=0.0), 0)
+        self.assertEqual(level.snapshot(), (("market", 100, None),))
+
     def test_trade_consumes_front_and_partially_fills_us(self):
         level = self.level(side=Side.BID, price=100, market_qty=100)
         level.insert_our_order(order_id=1, qty=5, ahead_fraction=0.75)
@@ -261,6 +298,28 @@ class CythonQueueMechanicsTests(unittest.TestCase):
         self.assertEqual(level.reduce_our_order(1, 99), 5)
         self.assertIsNone(level.our_order_qty(1))
         self.assertEqual(level.our_qty(), 0)
+
+    def test_order_lookup_cancel_and_reduce_misses(self):
+        level = self.level(side=Side.BID, price=100, market_qty=100)
+        level.insert_our_order(order_id=1, qty=5, ahead_fraction=0.75)
+
+        self.assertTrue(level.has_our_order(1))
+        self.assertFalse(level.has_our_order(2))
+        self.assertEqual(level.cancel_our_order(2), 0)
+        self.assertEqual(level.reduce_our_order(2, 1), 0)
+
+    def test_reduce_our_order_rejects_non_positive_qty(self):
+        level = self.level(side=Side.BID, price=100, market_qty=0)
+        level.insert_our_order(order_id=1, qty=5, ahead_fraction=0.0)
+
+        with self.assertRaises(ValueError):
+            level.reduce_our_order(1, 0)
+
+    def test_consume_trade_rejects_negative_qty(self):
+        level = self.level(side=Side.BID, price=100, market_qty=100)
+
+        with self.assertRaises(ValueError):
+            level.consume_trade(qty=-1, ts_ns=1)
 
     def level(self, *, side, price, market_qty):
         from trilobite_sim_cython.queue_backend import CythonPriceLevelQueue

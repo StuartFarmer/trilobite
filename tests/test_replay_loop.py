@@ -1,7 +1,16 @@
 import unittest
 
 from trilobite_sim.book import MarketReplayBook, QueueConfig
-from trilobite_sim.events import BookLevelEvent, Side, TradeEvent
+from trilobite_sim.events import (
+    BookLevelEvent,
+    CancelOrderAction,
+    LimitOrderAction,
+    MarketOrderAction,
+    ReduceOrderAction,
+    ReplaceOrderAction,
+    Side,
+    TradeEvent,
+)
 from trilobite_sim.replay import run_replay
 from trilobite_sim.strategy import NoopStrategy, OneShotLimitStrategy
 
@@ -70,6 +79,98 @@ class ReplayLoopTests(unittest.TestCase):
 
         self.assertEqual(result.actions, [])
         self.assertEqual(result.fills, [])
+
+    def test_replay_applies_lifecycle_strategy_actions(self):
+        class LifecycleStrategy:
+            def __init__(self):
+                self.index = 0
+
+            def on_event(self, event, book):
+                self.index += 1
+                if self.index == 1:
+                    return LimitOrderAction(
+                        ts_ns=event.ts_ns,
+                        order_id=1,
+                        side=Side.BID,
+                        price=100,
+                        qty=5,
+                    )
+                if self.index == 2:
+                    return ReduceOrderAction(ts_ns=event.ts_ns, order_id=1, qty=2)
+                if self.index == 3:
+                    return ReplaceOrderAction(
+                        ts_ns=event.ts_ns,
+                        order_id=1,
+                        side=Side.BID,
+                        price=99,
+                        qty=2,
+                    )
+                return CancelOrderAction(ts_ns=event.ts_ns, order_id=1)
+
+        book = MarketReplayBook(QueueConfig(placement_ahead_fraction=1.0))
+        result = run_replay(
+            [
+                BookLevelEvent(ts_ns=1, side=Side.BID, price=100, qty=10),
+                BookLevelEvent(ts_ns=2, side=Side.BID, price=100, qty=10),
+                BookLevelEvent(ts_ns=3, side=Side.BID, price=99, qty=10),
+                BookLevelEvent(ts_ns=4, side=Side.BID, price=99, qty=10),
+            ],
+            book=book,
+            strategy=LifecycleStrategy(),
+        )
+
+        self.assertEqual(
+            [type(action) for action in result.actions],
+            [
+                LimitOrderAction,
+                ReduceOrderAction,
+                ReplaceOrderAction,
+                CancelOrderAction,
+            ],
+        )
+        self.assertEqual(book.snapshot(Side.BID, 100), (("market", 10, None),))
+        self.assertEqual(book.snapshot(Side.BID, 99), (("market", 10, None),))
+
+    def test_replay_applies_market_order_strategy_action(self):
+        class MarketOrderStrategy:
+            def on_event(self, event, book):
+                return MarketOrderAction(
+                    ts_ns=event.ts_ns,
+                    order_id=7,
+                    side=Side.BID,
+                    qty=2,
+                )
+
+        result = run_replay(
+            [BookLevelEvent(ts_ns=1, side=Side.ASK, price=101, qty=3)],
+            book=MarketReplayBook(),
+            strategy=MarketOrderStrategy(),
+        )
+
+        self.assertEqual(
+            [(fill.order_id, fill.side, fill.price, fill.qty, fill.maker) for fill in result.fills],
+            [(7, Side.BID, 101, 2, False)],
+        )
+
+    def test_replay_rejects_unsupported_market_event(self):
+        with self.assertRaises(TypeError):
+            run_replay(
+                [object()],  # type: ignore[list-item]
+                book=MarketReplayBook(),
+                strategy=NoopStrategy(),
+            )
+
+    def test_replay_rejects_unsupported_order_action(self):
+        class BadStrategy:
+            def on_event(self, event, book):
+                return object()
+
+        with self.assertRaises(NotImplementedError):
+            run_replay(
+                [BookLevelEvent(ts_ns=1, side=Side.BID, price=100, qty=10)],
+                book=MarketReplayBook(),
+                strategy=BadStrategy(),
+            )
 
 
 if __name__ == "__main__":

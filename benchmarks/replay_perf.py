@@ -39,14 +39,6 @@ from trilobite_sim.replay import run_replay
 from trilobite_sim.strategy import NoopStrategy, OneShotLimitStrategy
 
 
-def compiled_backend_factory():
-    try:
-        import trilobite_sim_compiled
-    except ImportError:
-        return None
-    return trilobite_sim_compiled.CompiledReplayEngine
-
-
 def cython_strategy_module():
     try:
         from trilobite_sim_cython import strategies
@@ -446,33 +438,6 @@ def bench_cython_typed_book_updates(payload) -> int:
     return len(market_batch)
 
 
-def bench_compiled_apply_book_updates(payload) -> int:
-    backend_factory, events = payload
-    backend = backend_factory(QueueConfig(optimistic_cancel_probability=0.0))
-    for event in events:
-        backend.apply_market_event(event)
-    return len(events)
-
-
-def bench_compiled_trade_consumes_market(payload) -> int:
-    backend_factory, events = payload
-    backend = backend_factory(QueueConfig())
-    backend.apply_market_event(
-        BookLevelEvent(ts_ns=0, side=Side.BID, price=100, qty=len(events) + 1)
-    )
-    for event in events:
-        backend.apply_market_event(event)
-    return len(events)
-
-
-def bench_compiled_full_replay_noop(payload) -> int:
-    backend_factory, events = payload
-    backend = backend_factory(QueueConfig(optimistic_cancel_probability=0.0))
-    for event in events:
-        backend.apply_market_event(event)
-    return len(events)
-
-
 def bench_merge_streams(
     streams: tuple[list[BookLevelEvent], list[TradeEvent]],
 ) -> int:
@@ -674,26 +639,6 @@ def run_suite(count: int) -> None:
             ),
             bench_cython_typed_queue_batch,
         )
-    backend_factory = compiled_backend_factory()
-    if backend_factory is None:
-        print("compiled_backend             unavailable")
-        return
-    time_case(
-        "compiled_pure_updates",
-        lambda: (backend_factory, book_update_events(count)),
-        bench_compiled_apply_book_updates,
-    )
-    time_case(
-        "compiled_trade_consumes",
-        lambda: (backend_factory, trade_events(count)),
-        bench_compiled_trade_consumes_market,
-    )
-    time_case(
-        "compiled_full_noop",
-        lambda: (backend_factory, book_update_events(count)),
-        bench_compiled_full_replay_noop,
-    )
-
 
 def profile_suite(count: int, limit: int) -> None:
     run_suite(count)

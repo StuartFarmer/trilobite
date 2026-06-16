@@ -1,81 +1,8 @@
 # Compiled Strategy Options
 
-There are two viable compiled-strategy lanes.
+There are two viable Python-friendly compiled-strategy lanes.
 
-## Lane A: Rust-Native Runner
-
-This is the high-throughput path.
-
-```text
-Rust engine
-Rust strategy trait
-Rust replay loop
-minimal Python job submission
-artifact/result return to Python
-```
-
-Why this matters:
-
-```text
-Per-event Python/Rust calls are currently slower than optimized Python.
-Moving only the book to Rust is not enough if Python still calls every event.
-The event loop and strategy callback need to live together in Rust.
-```
-
-Best use:
-
-```text
-production backtests
-large event streams
-parameter sweeps
-runner jobs
-strategy code that can be written against a strict Rust trait
-```
-
-Main cost:
-
-```text
-strategy authors must write Rust or generate Rust from a constrained DSL
-```
-
-## Lane B: Python-Friendly Compilers
-
-This is the adoption path for Pythonic strategy authors.
-
-### Numba
-
-Numba is attractive for Python-authored numeric strategy logic. Current Numba
-version support information lists recent releases supporting Python versions
-from 3.10 up to, but not including, 3.15. That makes it plausible for this repo's
-current Python 3.14 environment.
-
-Good fit:
-
-```text
-numeric indicators
-array-oriented signal generation
-typed state machines
-parameter sweeps
-batch precomputation
-```
-
-Poor fit:
-
-```text
-rich Python objects
-dynamic strategy plugins
-per-event callbacks with arbitrary Python containers
-direct integration with the current object-heavy book model
-```
-
-Recommendation:
-
-```text
-Explore Numba for strategy signal kernels and batch computations, not as the
-central order book implementation.
-```
-
-### Cython
+## Cython
 
 Cython is attractive when we want Python-like source with explicit typed hot
 paths. It requires a C compiler and Python headers, so the toolchain is more
@@ -116,31 +43,43 @@ The first working shape compiles a strategy object compatible with
 `run_replay(...)`, a bulk typed spread-scan kernel, and a typed
 quoteable-spread replay loop. The queue backend now also exists as a parallel
 drop-in implementation that passes current golden fixture parity. Early
-benchmark evidence supports the same boundary lesson as Rust: call into compiled
-code with a batch of typed data, not once per market event.
+benchmark evidence supports batching typed data across the Python/Cython
+boundary rather than calling into compiled code once per market event.
 
-## Suggested Direction
+## Numba
 
-Run both lanes:
+Numba is attractive for Python-authored numeric strategy logic. Current Numba
+version support information lists recent releases supporting Python versions
+from 3.10 up to, but not including, 3.15. That makes it plausible for this
+repo's current Python 3.14 environment.
+
+Good fit:
 
 ```text
-1. Rust-native runner for maximum throughput and production jobs.
-2. Numba/Cython strategy experiments for Pythonic authoring and adoption.
+numeric indicators
+array-oriented signal generation
+typed state machines
+parameter sweeps
+batch precomputation
 ```
 
-The critical benchmark should not just measure compiled function speed. It must
-measure full backtest shape:
+Poor fit:
 
 ```text
-load events
-maintain book state
-call strategy
-process actions/fills
-produce metrics
+rich Python objects
+dynamic strategy plugins
+per-event callbacks with arbitrary Python containers
+direct integration with the current object-heavy book model
+```
+
+Recommendation:
+
+```text
+Explore Numba for strategy signal kernels and batch computations, not as the
+central order book implementation.
 ```
 
 ## Sources
 
 - Numba installation/version support: https://numba.readthedocs.io/en/stable/user/installing.html
 - Cython installation requirements: https://cython.readthedocs.io/en/latest/src/quickstart/install.html
-- maturin build/develop behavior: https://www.maturin.rs/

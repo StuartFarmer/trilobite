@@ -99,8 +99,8 @@ Python action/fill dataclasses
 
 That boundary still pays Python object costs. The next useful benchmark is a
 compiled Cython replay loop that calls a Cython strategy directly over typed
-event rows. That is where Cython can compete with the Rust runner lane while
-remaining more familiar to Python strategy authors.
+event rows. That is where Cython can own the compiled runner path while
+remaining familiar to Python strategy authors.
 
 The benchmark file includes an optional Cython bulk-kernel case:
 
@@ -149,7 +149,7 @@ is for state updates and signal/action decisions over primitive fields.
 There are three reasonable next directions:
 
 ```text
-1. Keep Cython as a signal-kernel lane and leave queue simulation to Python/Rust.
+1. Keep Cython as a signal-kernel lane and leave queue simulation to Python.
 2. Port a narrow top-of-book simulator to Cython for faster strategy iteration.
 3. Port queue mechanics to Cython only if typed-loop benchmarks justify the added correctness burden.
 ```

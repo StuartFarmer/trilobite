@@ -250,8 +250,7 @@ class PriceLevelQueue:
             rebuilt.append(us_chunk)
             inserted = True
             tail_qty = chunk.qty - remaining_ahead
-            if tail_qty > 0:
-                rebuilt.append(QueueChunk(Owner.MARKET, tail_qty))
+            rebuilt.append(QueueChunk(Owner.MARKET, tail_qty))
             remaining_ahead = 0
 
         if not inserted:

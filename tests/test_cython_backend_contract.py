@@ -55,6 +55,77 @@ class CythonBackendContractTests(unittest.TestCase):
         self.assertTrue(callable(typed_backend.apply_order_action))
         self.assertTrue(callable(typed_backend.snapshot))
 
+    def test_backend_config_validation_matches_python_reference(self):
+        from trilobite_sim_cython.queue_backend import (
+            CythonReplayEngine,
+            CythonTypedReplayEngine,
+        )
+
+        for backend_factory in (CythonReplayEngine, CythonTypedReplayEngine):
+            with self.subTest(backend=backend_factory.__name__):
+                with self.assertRaises(ValueError):
+                    backend_factory(QueueConfig(placement_ahead_fraction=-0.1))
+                with self.assertRaises(ValueError):
+                    backend_factory(QueueConfig(optimistic_cancel_probability=1.1))
+
+    def test_backend_edge_paths_match_python_reference(self):
+        from trilobite_sim_cython.queue_backend import (
+            CythonReplayEngine,
+            CythonTypedReplayEngine,
+        )
+
+        events = [
+            BookLevelEvent(ts_ns=1, side=Side.BID, price=100, qty=0),
+            BookLevelEvent(ts_ns=2, side=Side.BID, price=101, qty=3),
+            TradeEvent(ts_ns=3, taker_side=Side.ASK, price=101, qty=3),
+        ]
+        actions = [
+            MarketOrderAction(ts_ns=4, order_id=50, side=Side.BID, qty=1),
+            CancelOrderAction(ts_ns=5, order_id=99),
+            ReduceOrderAction(ts_ns=6, order_id=99, qty=1),
+            ReplaceOrderAction(
+                ts_ns=7,
+                order_id=99,
+                side=Side.BID,
+                price=100,
+                qty=1,
+            ),
+        ]
+
+        for backend_factory in (CythonReplayEngine, CythonTypedReplayEngine):
+            with self.subTest(backend=backend_factory.__name__):
+                python_backend = PythonReplayEngine()
+                cython_backend = backend_factory(QueueConfig())
+                python_fills = []
+                cython_fills = []
+                for event in events:
+                    python_fills.extend(python_backend.apply_market_event(event))
+                    cython_fills.extend(cython_backend.apply_market_event(event))
+                for action in actions:
+                    python_fills.extend(python_backend.apply_order_action(action))
+                    cython_fills.extend(cython_backend.apply_order_action(action))
+
+                self.assertEqual(
+                    [normalize_fill(fill) for fill in cython_fills],
+                    [normalize_fill(fill) for fill in python_fills],
+                )
+                self.assertEqual(cython_backend.snapshot(Side.BID, 100), ())
+                self.assertEqual(cython_backend.snapshot(Side.BID, 101), ())
+
+    def test_backend_rejects_unsupported_inputs(self):
+        from trilobite_sim_cython.queue_backend import (
+            CythonReplayEngine,
+            CythonTypedReplayEngine,
+        )
+
+        for backend_factory in (CythonReplayEngine, CythonTypedReplayEngine):
+            with self.subTest(backend=backend_factory.__name__):
+                backend = backend_factory(QueueConfig())
+                with self.assertRaises(TypeError):
+                    backend.apply_market_event(object())
+                with self.assertRaises(NotImplementedError):
+                    backend.apply_order_action(object())
+
     def test_supported_fixtures_are_advertised(self):
         from trilobite_sim_cython.queue_backend import CythonReplayEngine
 

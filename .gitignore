@@ -9,6 +9,7 @@ crates/*/target/
 .uv-cache/
 .wheels/
 .python-extensions/
+benchmarks/results/
 cython/build/
 cython/**/*.c
 cython/**/*.cpp

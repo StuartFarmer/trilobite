@@ -19,23 +19,10 @@ This document captures the simplest API direction for strategy integration.
 
 ## Event MVP
 
-Use a plain dict-backed event until stronger typing is needed.
+Use the plain dict-backed `Event` in `trilobite_sim.events` until stronger typing is needed.
 
 ```python
-from dataclasses import dataclass, field
-from typing import Any
-
-
-@dataclass(frozen=True, slots=True)
-class Event:
-    ts_ns: int
-    type: str
-    payload: dict[str, Any] = field(default_factory=dict)
-
-    symbol: str | None = None
-    source: str | None = None
-    seq: int | None = None
-    meta: dict[str, Any] = field(default_factory=dict)
+from trilobite_sim.events import Event
 ```
 
 Required common fields:
@@ -85,6 +72,9 @@ class Strategy:
 The strategy owns its own context:
 
 ```python
+from trilobite_sim.events import LimitOrderAction, Side
+
+
 class JoinBestBid:
     def __init__(self, qty: int) -> None:
         self.qty = qty
@@ -104,49 +94,81 @@ class JoinBestBid:
         order_id = self.next_order_id
         self.next_order_id += 1
         self.has_order = True
-        return {
-            "type": "limit",
-            "ts_ns": event.ts_ns,
-            "order_id": order_id,
-            "side": "bid",
-            "price": bid,
-            "qty": self.qty,
-        }
+        return LimitOrderAction(
+            ts_ns=event.ts_ns,
+            order_id=order_id,
+            side=Side.BID,
+            price=bid,
+            qty=self.qty,
+        )
 ```
 
 ## Backtester Loop
 
 ```python
-strategy.on_start(engine.view())
+from trilobite_sim.engine import PythonReplayEngine
+from trilobite_sim.replay import run_strategy_loop
 
-for event in events:
-    engine.apply_event(event)
 
-    actions = normalize_actions(strategy.on_event(event, engine.view()))
-
-    for action in actions:
-        engine.apply_order_action(action)
-
-strategy.on_stop(engine.view())
+result = run_strategy_loop(
+    events,
+    strategy=JoinBestBid(qty=3),
+    engine=PythonReplayEngine(),
+)
 ```
 
 ## Read-Only State View
 
-The strategy should receive a read-only state view, not the mutable book/engine.
+The strategy receives a read-only state view, not the mutable book/engine.
 
 Initial state view methods can stay small:
 
 ```python
-class MarketStateView:
-    def best_bid(self): ...
-    def best_ask(self): ...
-    def level_qty(self, side: str, price: int): ...
-    def snapshot_level(self, side: str, price: int): ...
-    def order(self, order_id: int): ...
-    def open_orders(self): ...
-    def position(self): ...
-    def realized_pnl(self): ...
+from trilobite_sim.state_view import MarketStateView
 ```
+
+The current `BookStateView` supports:
+
+- `best_bid()`
+- `best_ask()`
+- `level_qty(side, price)`
+- `snapshot_level(side, price)`
+- `order(order_id)`
+- `open_orders()`
+- `position()`
+- `realized_pnl()`
+
+`order`, `open_orders`, `position`, and `realized_pnl` are deterministic placeholders until account/order state is modeled at that layer.
+
+## Generic Event Policy
+
+Known generic market events are adapted by type:
+
+- `book_level` -> `BookLevelEvent`
+- `trade` -> `TradeEvent`
+
+Unknown generic event types are no-ops for the market state in the MVP, but they are still delivered to strategies.
+
+Malformed known event payloads raise clear errors.
+
+## Action Policy
+
+Strategies currently return canonical action dataclasses:
+
+- `LimitOrderAction`
+- `MarketOrderAction`
+- `CancelOrderAction`
+- `ReduceOrderAction`
+- `ReplaceOrderAction`
+
+The loop accepts:
+
+- `None`
+- one action
+- a list of actions
+- a tuple of actions
+
+Returned action sequences execute in returned order.
 
 ## Why This MVP
 
@@ -165,4 +187,3 @@ Later versions can add:
 - event schemas per venue/source;
 - strategy lifecycle events such as fills, order acknowledgements, timers, and risk updates;
 - backend-specific fast paths for known event families.
-

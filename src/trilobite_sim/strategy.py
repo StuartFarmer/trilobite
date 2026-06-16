@@ -3,31 +3,46 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Protocol, Sequence
 
-from trilobite_sim.book import MarketReplayBook
-from trilobite_sim.events import LimitOrderAction, MarketEvent, OrderAction, Side
+from trilobite_sim.events import Event, LimitOrderAction, OrderAction, Side
+from trilobite_sim.state_view import MarketStateView
+
+
+ActionResult = OrderAction | Sequence[OrderAction] | None
 
 
 class Strategy(Protocol):
-    """Callable strategy hook used by the replay loop."""
+    """Strategy hook used by the generic replay loop."""
+
+    def on_start(self, state: MarketStateView) -> None:
+        """Called before event processing starts."""
 
     def on_event(
         self,
-        event: MarketEvent,
-        book: MarketReplayBook,
-    ) -> OrderAction | None:
-        """Return an order action or no action for the current event."""
+        event: Event,
+        state: MarketStateView,
+    ) -> ActionResult:
+        """Return zero, one, or many order actions for the current event."""
+
+    def on_stop(self, state: MarketStateView) -> None:
+        """Called after event processing stops."""
 
 
 class NoopStrategy:
     """Strategy that never emits actions."""
 
+    def on_start(self, state: MarketStateView) -> None:
+        return None
+
     def on_event(
         self,
-        event: MarketEvent,
-        book: MarketReplayBook,
+        event: Event,
+        state: MarketStateView,
     ) -> None:
+        return None
+
+    def on_stop(self, state: MarketStateView) -> None:
         return None
 
 
@@ -41,10 +56,13 @@ class OneShotLimitStrategy:
     qty: int
     _sent: bool = False
 
+    def on_start(self, state: MarketStateView) -> None:
+        return None
+
     def on_event(
         self,
-        event: MarketEvent,
-        book: MarketReplayBook,
+        event: Event,
+        state: MarketStateView,
     ) -> LimitOrderAction | None:
         if self._sent:
             return None
@@ -56,3 +74,6 @@ class OneShotLimitStrategy:
             price=self.price,
             qty=self.qty,
         )
+
+    def on_stop(self, state: MarketStateView) -> None:
+        return None

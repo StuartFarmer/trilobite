@@ -229,7 +229,6 @@ streaming packed event file integration
 memory profiling under many price levels
 batch snapshot/materialization policy
 runner-level backend selection
-cross-checks against Rust runner behavior
 typed book store integration into queue-bearing replay engine
 deeper typed storage for queue-bearing level objects
 ```

@@ -1,4 +1,3 @@
-import importlib
 import json
 import unittest
 from pathlib import Path
@@ -64,36 +63,6 @@ class EngineBackendContractTests(unittest.TestCase):
         )
         self.assertEqual(backend.snapshot(Side.ASK, 101), ())
         self.assertEqual(backend.snapshot(Side.ASK, 102), (("market", 3, None),))
-
-    def test_optional_compiled_backend_skip_or_match(self):
-        try:
-            module = importlib.import_module("trilobite_sim_compiled")
-        except ImportError:
-            self.skipTest("compiled backend is not available yet")
-
-        backend_factory = getattr(module, "CompiledReplayEngine", None)
-        if backend_factory is None:
-            self.fail("trilobite_sim_compiled lacks CompiledReplayEngine")
-        supported_fixture_names = set(
-            getattr(backend_factory, "supported_fixture_names", lambda: [])()
-        )
-        self.assertGreater(
-            len(supported_fixture_names),
-            0,
-            "compiled backend must advertise supported fixtures",
-        )
-
-        for fixture_path in golden_fixture_paths():
-            with self.subTest(backend="compiled", fixture=fixture_path.name):
-                fixture = load_fixture(fixture_path)
-                if fixture["name"] not in supported_fixture_names:
-                    self.skipTest(
-                        f"compiled backend does not support {fixture['name']} yet"
-                    )
-                fills, backend = run_fixture(backend_factory, fixture)
-
-                self.assertEqual(fills, fixture["expected_fills"])
-                assert_snapshots(self, backend, fixture)
 
 
 def golden_fixture_paths():

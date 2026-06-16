@@ -9,8 +9,11 @@ class StrategyTests(unittest.TestCase):
     def test_noop_strategy_returns_none(self):
         strategy = NoopStrategy()
         event = BookLevelEvent(ts_ns=1, side=Side.BID, price=100, qty=10)
+        book = MarketReplayBook()
 
-        action = strategy.on_event(event, MarketReplayBook())
+        self.assertIsNone(strategy.on_start(book))
+        action = strategy.on_event(event, book)
+        self.assertIsNone(strategy.on_stop(book))
 
         self.assertIsNone(action)
 
@@ -25,8 +28,10 @@ class StrategyTests(unittest.TestCase):
         first = BookLevelEvent(ts_ns=1, side=Side.BID, price=100, qty=10)
         second = BookLevelEvent(ts_ns=2, side=Side.ASK, price=101, qty=10)
 
+        self.assertIsNone(strategy.on_start(book))
         action = strategy.on_event(first, book)
         no_action = strategy.on_event(second, book)
+        self.assertIsNone(strategy.on_stop(book))
 
         self.assertIsNotNone(action)
         assert action is not None

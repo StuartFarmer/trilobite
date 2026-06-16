@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Iterable
+from typing import Iterable, Sequence
 
 from trilobite_sim.book import MarketReplayBook
+from trilobite_sim.engine import PythonReplayEngine
 from trilobite_sim.events import (
     BookLevelEvent,
     CancelOrderAction,
+    Event,
     FillEvent,
     LimitOrderAction,
     MarketOrderAction,
@@ -29,6 +31,18 @@ class ReplayResult:
     actions: list[OrderAction] = field(default_factory=list)
 
 
+def normalize_actions(
+    action_or_actions: OrderAction | Sequence[OrderAction] | None,
+) -> tuple[OrderAction, ...]:
+    """Normalize a strategy action return value into an ordered tuple."""
+
+    if action_or_actions is None:
+        return ()
+    if isinstance(action_or_actions, (list, tuple)):
+        return tuple(action_or_actions)
+    return (action_or_actions,)
+
+
 def run_replay(
     events: Iterable[MarketEvent],
     *,
@@ -41,9 +55,29 @@ def run_replay(
     for event in events:
         result.fills.extend(_apply_market_event(book, event))
         action = strategy.on_event(event, book)
-        if action is not None:
+        for action in normalize_actions(action):
             result.actions.append(action)
             result.fills.extend(_apply_order_action(book, action))
+    return result
+
+
+def run_strategy_loop(
+    events: Iterable[Event],
+    *,
+    strategy: Strategy,
+    engine: PythonReplayEngine | None = None,
+) -> ReplayResult:
+    """Process generic events through a strategy-owned-context loop."""
+
+    backend = engine or PythonReplayEngine()
+    result = ReplayResult()
+    strategy.on_start(backend.view())
+    for event in events:
+        result.fills.extend(backend.apply_event(event))
+        for action in normalize_actions(strategy.on_event(event, backend.view())):
+            result.actions.append(action)
+            result.fills.extend(backend.apply_order_action(action))
+    strategy.on_stop(backend.view())
     return result
 
 
