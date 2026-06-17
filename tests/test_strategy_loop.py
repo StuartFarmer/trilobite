@@ -336,7 +336,11 @@ class StrategyLoopPrimitiveTests(unittest.TestCase):
             engine=engine,
         )
 
-        self.assertEqual([action.order_id for action in result.actions], [1])
+        self.assertEqual([action.payload["order_id"] for action in result.actions], [1])
+        self.assertEqual(
+            [(response.type, response.payload["order_id"]) for response in result.responses],
+            [("ack", 1)],
+        )
         self.assertEqual(
             engine.snapshot(Side.BID, 100),
             (("market", 10, None), ("us", 3, 1)),
@@ -375,7 +379,11 @@ class StrategyLoopPrimitiveTests(unittest.TestCase):
             engine=engine,
         )
 
-        self.assertEqual([action.order_id for action in result.actions], [1, 2])
+        self.assertEqual(
+            [action.payload["order_id"] for action in result.actions],
+            [1, 2],
+        )
+        self.assertEqual([action.trigger for action in result.actions], [0, 0])
         self.assertEqual(
             engine.snapshot(Side.BID, 100),
             (("us", 1, 1), ("us", 1, 2)),
@@ -412,7 +420,10 @@ class StrategyLoopPrimitiveTests(unittest.TestCase):
             strategy=TupleActionStrategy(),
         )
 
-        self.assertEqual([action.order_id for action in result.actions], [1, 2])
+        self.assertEqual(
+            [action.payload["order_id"] for action in result.actions],
+            [1, 2],
+        )
 
     def test_example_strategy_runs(self):
         from examples.strategy_loop_mvp import run_example
@@ -420,6 +431,7 @@ class StrategyLoopPrimitiveTests(unittest.TestCase):
         result, engine = run_example()
 
         self.assertEqual(len(result.actions), 1)
+        self.assertEqual(result.responses[0].type, "ack")
         self.assertEqual(engine.snapshot(Side.BID, 100)[-1], ("us", 3, 1))
 
 

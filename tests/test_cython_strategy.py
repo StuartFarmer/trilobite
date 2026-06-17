@@ -56,5 +56,12 @@ class CythonStrategyTests(unittest.TestCase):
             strategy=strategy,
         )
 
-        self.assertEqual([(fill.order_id, fill.qty) for fill in result.fills], [(1, 2)])
+        self.assertEqual(
+            [
+                (response.payload["order_id"], response.payload["qty"])
+                for response in result.responses
+                if response.type == "fill"
+            ],
+            [(1, 2)],
+        )
         self.assertEqual(len(result.actions), 1)

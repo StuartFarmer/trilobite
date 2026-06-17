@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import sys
-from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -19,53 +18,24 @@ from trilobite_sim.engine import PythonReplayEngine
 from trilobite_sim.events import (
     BookLevelEvent,
     Event,
-    FillEvent,
     LimitOrderAction,
     MarketEvent,
     Side,
     TradeEvent,
 )
 from trilobite_sim.merge import merge_market_streams
-from trilobite_sim.replay import ReplayResult, run_strategy_loop
+from trilobite_sim.outputs import SimulationOutput
+from trilobite_sim.replay import run_strategy_loop
 
 
 SYMBOL = "BTCUSDT"
 
 
 @dataclass(frozen=True, slots=True)
-class FillAccounting:
-    position: int
-    cash_ticks: int
-    buy_qty: int
-    sell_qty: int
-    maker_fill_count: int
-    total_fill_qty: int
-
-
-@dataclass(frozen=True, slots=True)
-class MarketMakingSummary:
-    event_count: int
-    book_event_count: int
-    trade_event_count: int
-    action_count: int
-    fill_count: int
-    maker_fill_count: int
-    total_fill_qty: int
-    position: int
-    cash_ticks: int
-    buy_qty: int
-    sell_qty: int
-    top_fill_prices: tuple[tuple[tuple[str, int], int], ...]
-
-
-@dataclass(frozen=True, slots=True)
 class MarketMakingRun:
-    events: tuple[Event, ...]
     strategy: "TradeFollowingMarketMaker"
     engine: PythonReplayEngine
-    result: ReplayResult
-    accounting: FillAccounting
-    summary: MarketMakingSummary
+    output: SimulationOutput
 
 
 class TradeFollowingMarketMaker:
@@ -185,54 +155,6 @@ def build_repo_strategy_events(*, root: Path = ROOT) -> tuple[Event, ...]:
     )
 
 
-def account_from_fills(fills: list[FillEvent]) -> FillAccounting:
-    position = 0
-    cash_ticks = 0
-    buy_qty = 0
-    sell_qty = 0
-    for fill in fills:
-        if fill.side is Side.BID:
-            position += fill.qty
-            buy_qty += fill.qty
-            cash_ticks -= fill.price * fill.qty
-        else:
-            position -= fill.qty
-            sell_qty += fill.qty
-            cash_ticks += fill.price * fill.qty
-    return FillAccounting(
-        position=position,
-        cash_ticks=cash_ticks,
-        buy_qty=buy_qty,
-        sell_qty=sell_qty,
-        maker_fill_count=sum(1 for fill in fills if fill.maker),
-        total_fill_qty=sum(fill.qty for fill in fills),
-    )
-
-
-def summarize_run(
-    *,
-    events: tuple[Event, ...],
-    strategy: TradeFollowingMarketMaker,
-    result: ReplayResult,
-    accounting: FillAccounting,
-) -> MarketMakingSummary:
-    fill_prices = Counter((fill.side.value, fill.price) for fill in result.fills)
-    return MarketMakingSummary(
-        event_count=len(events),
-        book_event_count=strategy.book_events_seen,
-        trade_event_count=strategy.trade_events_seen,
-        action_count=len(result.actions),
-        fill_count=len(result.fills),
-        maker_fill_count=accounting.maker_fill_count,
-        total_fill_qty=accounting.total_fill_qty,
-        position=accounting.position,
-        cash_ticks=accounting.cash_ticks,
-        buy_qty=accounting.buy_qty,
-        sell_qty=accounting.sell_qty,
-        top_fill_prices=tuple(fill_prices.most_common(8)),
-    )
-
-
 def run_repo_market_making_simulation(
     *,
     root: Path = ROOT,
@@ -251,27 +173,26 @@ def run_repo_market_making_simulation(
             optimistic_cancel_probability=0.0,
         )
     )
-    result = run_strategy_loop(events, strategy=strategy, engine=engine)
-    accounting = account_from_fills(result.fills)
-    summary = summarize_run(
-        events=events,
-        strategy=strategy,
-        result=result,
-        accounting=accounting,
-    )
+    output = run_strategy_loop(events, strategy=strategy, engine=engine)
     return MarketMakingRun(
-        events=events,
         strategy=strategy,
         engine=engine,
-        result=result,
-        accounting=accounting,
-        summary=summary,
+        output=output,
     )
 
 
 def main() -> None:
     run = run_repo_market_making_simulation()
-    print(run.summary)
+    fill_count = sum(1 for response in run.output.responses if response.type == "fill")
+    print(
+        {
+            "book_events": run.strategy.book_events_seen,
+            "trade_events": run.strategy.trade_events_seen,
+            "actions": len(run.output.actions),
+            "responses": len(run.output.responses),
+            "fills": fill_count,
+        }
+    )
 
 
 if __name__ == "__main__":

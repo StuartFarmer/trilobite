@@ -19,9 +19,12 @@ from trilobite_sim.cython_events import (
     actions_from_cython_batch,
     decode_side,
     encode_side,
+    exchange_responses_from_cython_batches,
     fills_to_cython_batch,
     market_events_to_cython_batch,
     order_actions_to_cython_batch,
+    simulation_output_from_cython_batches,
+    strategy_actions_from_cython_batch,
 )
 from trilobite_sim.cython_reference import (
     ACTION_QUOTE_BID,
@@ -353,6 +356,133 @@ class CythonEventBatchTests(unittest.TestCase):
         )
 
         self.assertEqual(batch.rows(), ((3, 10, SIDE_BID, 100, 5, 1),))
+
+    def test_cython_actions_convert_to_strategy_action_rows(self):
+        batch = order_actions_to_cython_batch(
+            [
+                LimitOrderAction(
+                    ts_ns=1,
+                    order_id=10,
+                    side=Side.BID,
+                    price=100,
+                    qty=5,
+                ),
+                MarketOrderAction(
+                    ts_ns=2,
+                    order_id=11,
+                    side=Side.ASK,
+                    qty=6,
+                ),
+                CancelOrderAction(ts_ns=3, order_id=12),
+                ReduceOrderAction(ts_ns=4, order_id=13, qty=7),
+                ReplaceOrderAction(
+                    ts_ns=5,
+                    order_id=14,
+                    side=Side.ASK,
+                    price=101,
+                    qty=8,
+                ),
+            ]
+        )
+
+        actions = strategy_actions_from_cython_batch(
+            batch,
+            trigger=9,
+            start_action_id=20,
+        )
+
+        self.assertEqual(
+            [(action.action_id, action.ts_ns, action.trigger, action.type) for action in actions],
+            [
+                (20, 1, 9, "new_limit"),
+                (21, 2, 9, "market_order"),
+                (22, 3, 9, "cancel"),
+                (23, 4, 9, "reduce"),
+                (24, 5, 9, "replace"),
+            ],
+        )
+        self.assertEqual(
+            [action.payload for action in actions],
+            [
+                {"order_id": 10, "side": "bid", "price": 100, "qty": 5},
+                {"order_id": 11, "side": "ask", "qty": 6},
+                {"order_id": 12},
+                {"order_id": 13, "qty": 7},
+                {"order_id": 14, "side": "ask", "price": 101, "qty": 8},
+            ],
+        )
+
+    def test_cython_fills_convert_to_exchange_response_rows(self):
+        action_batch = order_actions_to_cython_batch(
+            [
+                LimitOrderAction(
+                    ts_ns=1,
+                    order_id=10,
+                    side=Side.BID,
+                    price=100,
+                    qty=5,
+                )
+            ]
+        )
+        fill_batch = fills_to_cython_batch(
+            [
+                FillEvent(
+                    ts_ns=3,
+                    order_id=10,
+                    side=Side.BID,
+                    price=100,
+                    qty=2,
+                    maker=True,
+                )
+            ]
+        )
+
+        responses = exchange_responses_from_cython_batches(
+            actions=action_batch,
+            fills=fill_batch,
+            start_action_id=20,
+            start_response_id=30,
+        )
+
+        self.assertEqual(
+            [(response.response_id, response.ts_ns, response.type) for response in responses],
+            [(30, 1, "ack"), (31, 3, "fill")],
+        )
+        self.assertEqual(
+            [response.payload for response in responses],
+            [
+                {"action_id": 20, "order_id": 10},
+                {
+                    "order_id": 10,
+                    "side": "bid",
+                    "price": 100,
+                    "qty": 2,
+                    "maker": True,
+                },
+            ],
+        )
+
+    def test_cython_batches_convert_to_simulation_output(self):
+        action_batch = order_actions_to_cython_batch(
+            [
+                LimitOrderAction(
+                    ts_ns=1,
+                    order_id=10,
+                    side=Side.BID,
+                    price=100,
+                    qty=5,
+                )
+            ]
+        )
+        output = simulation_output_from_cython_batches(
+            actions=action_batch,
+            fills=CythonFillBatch.empty(),
+            trigger=4,
+        )
+
+        self.assertEqual(output.actions[0].trigger, 4)
+        self.assertEqual(output.actions[0].payload["order_id"], 10)
+        self.assertEqual(output.responses[0].payload, {"action_id": 1, "order_id": 10})
 
     def test_replay_result_batch_groups_actions_and_fills(self):
         result = CythonReplayResultBatch(

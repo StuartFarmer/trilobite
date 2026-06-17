@@ -6,9 +6,9 @@ Minimal Python dataclasses represent per-run strategy action rows, exchange resp
 **Demo**:
 `UV_CACHE_DIR=.uv-cache uv run pytest tests/test_outputs.py -q`
 **Acceptance Checks**:
-- [ ] Strategy action rows contain only `action_id`, `ts_ns`, `trigger`, `type`, and `payload`.
-- [ ] Exchange response rows contain only `response_id`, `ts_ns`, `type`, and `payload`.
-- [ ] Simulation output contains only action and response row tuples.
+- [x] Strategy action rows contain only `action_id`, `ts_ns`, `trigger`, `type`, and `payload`.
+- [x] Exchange response rows contain only `response_id`, `ts_ns`, `type`, and `payload`.
+- [x] Simulation output contains only action and response row tuples.
 **Dependencies**:
 None.
 **Notes**:
@@ -20,9 +20,9 @@ Current typed order actions and fills can be serialized into the lean row contra
 **Demo**:
 `UV_CACHE_DIR=.uv-cache uv run pytest tests/test_outputs.py tests/test_strategy_loop.py -q`
 **Acceptance Checks**:
-- [ ] All five current order action classes serialize to stable type strings and payloads.
-- [ ] Accepted actions produce `ack` responses carrying `action_id` and `order_id` in payload.
-- [ ] Fills produce `fill` responses carrying only fill-specific payload fields.
+- [x] All five current order action classes serialize to stable type strings and payloads.
+- [x] Accepted actions produce `ack` responses carrying `action_id` and `order_id` in payload.
+- [x] Fills produce `fill` responses carrying only fill-specific payload fields.
 **Dependencies**:
 D1.
 **Notes**:
@@ -34,10 +34,10 @@ Python replay runners return the lean simulation output rather than typed `Repla
 **Demo**:
 `UV_CACHE_DIR=.uv-cache uv run pytest tests/test_replay_loop.py tests/test_strategy_loop.py tests/test_notebook_market_making_integration.py -q`
 **Acceptance Checks**:
-- [ ] Runners do not return input events.
-- [ ] Runners do not return accounting or summary fields.
-- [ ] Multi-action ordering remains deterministic.
-- [ ] Fill behavior remains equivalent when reconstructed from exchange responses.
+- [x] Runners do not return input events.
+- [x] Runners do not return accounting or summary fields.
+- [x] Multi-action ordering remains deterministic.
+- [x] Fill behavior remains equivalent when reconstructed from exchange responses.
 **Dependencies**:
 D1, D2.
 **Notes**:
@@ -49,9 +49,9 @@ Cython primitive action/fill outputs are exposed or adapted to the same lean str
 **Demo**:
 `UV_CACHE_DIR=.uv-cache uv run pytest tests/test_cython_replay_loop.py tests/test_cython_event_batch.py -q`
 **Acceptance Checks**:
-- [ ] Existing Cython action kinds map to the same MVP action type strings.
-- [ ] Existing Cython fill rows map to `fill` exchange responses.
-- [ ] Python and Cython parity tests compare lean rows, not typed `ReplayResult` fields.
+- [x] Existing Cython action kinds map to the same MVP action type strings.
+- [x] Existing Cython fill rows map to `fill` exchange responses.
+- [x] Python and Cython parity tests compare lean rows, not typed `ReplayResult` fields.
 **Dependencies**:
 D1, D2.
 **Notes**:
@@ -63,9 +63,9 @@ The repo market-making helper and notebook demonstrate the lean output rows and 
 **Demo**:
 `UV_CACHE_DIR=.uv-cache uv run pytest tests/test_notebook_market_making_integration.py -q`
 **Acceptance Checks**:
-- [ ] Example run object does not carry input events as an output field.
-- [ ] Example run object does not carry simulator-produced accounting or summary fields.
-- [ ] Notebook assertions derive counts/fill totals from action and response rows.
+- [x] Example run object does not carry input events as an output field.
+- [x] Example run object does not carry simulator-produced accounting or summary fields.
+- [x] Notebook assertions derive counts/fill totals from action and response rows.
 **Dependencies**:
 D3.
 **Notes**:
@@ -77,9 +77,9 @@ The output contract is documented and the full coverage gate passes.
 **Demo**:
 `COVERAGE_JSON=/tmp/trilobite_coverage_final.json scripts/test_full_coverage.sh`
 **Acceptance Checks**:
-- [ ] README or docs describe the three-table model: static market events, per-run strategy actions, per-run exchange responses.
-- [ ] Full test suite passes with required coverage.
-- [ ] No generated lockfiles or coverage artifacts are committed.
+- [x] README or docs describe the three-table model: static market events, per-run strategy actions, per-run exchange responses.
+- [x] Full test suite passes with required coverage.
+- [x] No generated lockfiles or coverage artifacts are committed.
 **Dependencies**:
 D1, D2, D3, D4, D5.
 **Notes**:

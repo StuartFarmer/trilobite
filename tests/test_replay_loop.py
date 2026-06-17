@@ -32,6 +32,8 @@ class ReplayLoopTests(unittest.TestCase):
         )
 
         self.assertEqual(len(result.actions), 1)
+        self.assertEqual(result.actions[0].payload["order_id"], 1)
+        self.assertEqual(result.responses[0].type, "ack")
         self.assertEqual(
             book.snapshot(Side.BID, 100),
             (
@@ -58,7 +60,10 @@ class ReplayLoopTests(unittest.TestCase):
             strategy=strategy,
         )
 
-        self.assertEqual([(fill.order_id, fill.qty) for fill in result.fills], [(1, 2)])
+        self.assertEqual(
+            [(fill["order_id"], fill["qty"]) for fill in fill_payloads(result)],
+            [(1, 2)],
+        )
         self.assertEqual(
             book.snapshot(Side.BID, 100),
             (
@@ -77,8 +82,8 @@ class ReplayLoopTests(unittest.TestCase):
             strategy=NoopStrategy(),
         )
 
-        self.assertEqual(result.actions, [])
-        self.assertEqual(result.fills, [])
+        self.assertEqual(result.actions, ())
+        self.assertEqual(result.responses, ())
 
     def test_replay_applies_lifecycle_strategy_actions(self):
         class LifecycleStrategy:
@@ -120,13 +125,8 @@ class ReplayLoopTests(unittest.TestCase):
         )
 
         self.assertEqual(
-            [type(action) for action in result.actions],
-            [
-                LimitOrderAction,
-                ReduceOrderAction,
-                ReplaceOrderAction,
-                CancelOrderAction,
-            ],
+            [action.type for action in result.actions],
+            ["new_limit", "reduce", "replace", "cancel"],
         )
         self.assertEqual(book.snapshot(Side.BID, 100), (("market", 10, None),))
         self.assertEqual(book.snapshot(Side.BID, 99), (("market", 10, None),))
@@ -148,8 +148,17 @@ class ReplayLoopTests(unittest.TestCase):
         )
 
         self.assertEqual(
-            [(fill.order_id, fill.side, fill.price, fill.qty, fill.maker) for fill in result.fills],
-            [(7, Side.BID, 101, 2, False)],
+            [
+                (
+                    fill["order_id"],
+                    fill["side"],
+                    fill["price"],
+                    fill["qty"],
+                    fill["maker"],
+                )
+                for fill in fill_payloads(result)
+            ],
+            [(7, "bid", 101, 2, False)],
         )
 
     def test_replay_rejects_unsupported_market_event(self):
@@ -171,6 +180,14 @@ class ReplayLoopTests(unittest.TestCase):
                 book=MarketReplayBook(),
                 strategy=BadStrategy(),
             )
+
+
+def fill_payloads(result):
+    return [
+        response.payload
+        for response in result.responses
+        if response.type == "fill"
+    ]
 
 
 if __name__ == "__main__":

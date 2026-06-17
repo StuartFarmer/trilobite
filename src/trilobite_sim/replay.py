@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 from typing import Iterable, Sequence
 
 from trilobite_sim.book import MarketReplayBook
@@ -20,15 +19,15 @@ from trilobite_sim.events import (
     ReplaceOrderAction,
     TradeEvent,
 )
+from trilobite_sim.outputs import (
+    ExchangeResponseEvent,
+    SimulationOutput,
+    StrategyActionEvent,
+    ack_response_from_action,
+    fill_responses_from_fills,
+    strategy_action_from_order_action,
+)
 from trilobite_sim.strategy import Strategy
-
-
-@dataclass(slots=True)
-class ReplayResult:
-    """Outputs captured from a replay run."""
-
-    fills: list[FillEvent] = field(default_factory=list)
-    actions: list[OrderAction] = field(default_factory=list)
 
 
 def normalize_actions(
@@ -48,17 +47,18 @@ def run_replay(
     *,
     book: MarketReplayBook,
     strategy: Strategy,
-) -> ReplayResult:
+) -> SimulationOutput:
     """Process market events, then strategy actions, in deterministic order."""
 
-    result = ReplayResult()
-    for event in events:
-        result.fills.extend(_apply_market_event(book, event))
+    builder = _SimulationOutputBuilder()
+    for trigger, event in enumerate(events):
+        builder.extend_fills(_apply_market_event(book, event))
         action = strategy.on_event(event, book)
         for action in normalize_actions(action):
-            result.actions.append(action)
-            result.fills.extend(_apply_order_action(book, action))
-    return result
+            fills = _apply_order_action(book, action)
+            builder.append_accepted_action(trigger=trigger, action=action)
+            builder.extend_fills(fills)
+    return builder.build()
 
 
 def run_strategy_loop(
@@ -66,19 +66,61 @@ def run_strategy_loop(
     *,
     strategy: Strategy,
     engine: PythonReplayEngine | None = None,
-) -> ReplayResult:
+) -> SimulationOutput:
     """Process generic events through a strategy-owned-context loop."""
 
     backend = engine or PythonReplayEngine()
-    result = ReplayResult()
+    builder = _SimulationOutputBuilder()
     strategy.on_start(backend.view())
-    for event in events:
-        result.fills.extend(backend.apply_event(event))
+    for trigger, event in enumerate(events):
+        builder.extend_fills(backend.apply_event(event))
         for action in normalize_actions(strategy.on_event(event, backend.view())):
-            result.actions.append(action)
-            result.fills.extend(backend.apply_order_action(action))
+            fills = backend.apply_order_action(action)
+            builder.append_accepted_action(trigger=trigger, action=action)
+            builder.extend_fills(fills)
     strategy.on_stop(backend.view())
-    return result
+    return builder.build()
+
+
+class _SimulationOutputBuilder:
+    def __init__(self) -> None:
+        self._next_action_id = 1
+        self._next_response_id = 1
+        self._actions: list[StrategyActionEvent] = []
+        self._responses: list[ExchangeResponseEvent] = []
+
+    def append_accepted_action(self, *, trigger: int, action: OrderAction) -> None:
+        action_id = self._next_action_id
+        self._next_action_id += 1
+        self._actions.append(
+            strategy_action_from_order_action(
+                action_id=action_id,
+                trigger=trigger,
+                action=action,
+            )
+        )
+        self._responses.append(
+            ack_response_from_action(
+                response_id=self._next_response_id,
+                action_id=action_id,
+                action=action,
+            )
+        )
+        self._next_response_id += 1
+
+    def extend_fills(self, fills: list[FillEvent]) -> None:
+        responses = fill_responses_from_fills(
+            start_response_id=self._next_response_id,
+            fills=fills,
+        )
+        self._responses.extend(responses)
+        self._next_response_id += len(responses)
+
+    def build(self) -> SimulationOutput:
+        return SimulationOutput(
+            actions=tuple(self._actions),
+            responses=tuple(self._responses),
+        )
 
 
 def _apply_market_event(

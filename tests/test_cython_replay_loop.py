@@ -10,6 +10,7 @@ from trilobite_sim.cython_events import (
     SIDE_BID,
     actions_from_cython_batch,
     market_events_to_cython_batch,
+    simulation_output_from_cython_batches,
 )
 from trilobite_sim.events import BookLevelEvent, Side, TradeEvent
 from trilobite_sim.replay import run_replay
@@ -29,7 +30,7 @@ except ModuleNotFoundError:
     "Cython queue backend extension is not built",
 )
 class CythonReplayLoopTests(unittest.TestCase):
-    def test_one_shot_limit_loop_matches_python_run_replay(self):
+    def test_one_shot_limit_loop_matches_python_simulation_output(self):
         from trilobite_sim_cython.queue_backend import (
             run_one_shot_limit_replay_batches,
         )
@@ -67,16 +68,15 @@ class CythonReplayLoopTests(unittest.TestCase):
             )
         )
 
-        self.assertEqual(
-            actions_from_cython_batch(cython_result.actions),
-            tuple(python_result.actions),
-        )
-        self.assertEqual(
-            cython_result.fills.to_fill_events(),
-            tuple(python_result.fills),
+        cython_output = simulation_output_from_cython_batches(
+            actions=cython_result.actions,
+            fills=cython_result.fills,
+            trigger=0,
         )
 
-    def test_one_shot_loop_emits_expected_primitive_rows(self):
+        self.assertEqual(cython_output, python_result)
+
+    def test_one_shot_loop_emits_expected_strategy_action_and_fill_response_rows(self):
         from trilobite_sim_cython.queue_backend import (
             run_one_shot_limit_replay_batches,
         )
@@ -118,6 +118,53 @@ class CythonReplayLoopTests(unittest.TestCase):
         self.assertEqual(
             cython_result.fills.rows(),
             ((2, 1, SIDE_BID, 100, 2, 1),),
+        )
+        cython_output = simulation_output_from_cython_batches(
+            actions=cython_result.actions,
+            fills=cython_result.fills,
+            trigger=0,
+        )
+        self.assertEqual(
+            [
+                (
+                    action.action_id,
+                    action.ts_ns,
+                    action.trigger,
+                    action.type,
+                    action.payload,
+                )
+                for action in cython_output.actions
+            ],
+            [
+                (
+                    1,
+                    1,
+                    0,
+                    "new_limit",
+                    {"order_id": 1, "side": "bid", "price": 100, "qty": 3},
+                )
+            ],
+        )
+        self.assertEqual(
+            [
+                (response.response_id, response.ts_ns, response.type, response.payload)
+                for response in cython_output.responses
+            ],
+            [
+                (1, 1, "ack", {"action_id": 1, "order_id": 1}),
+                (
+                    2,
+                    2,
+                    "fill",
+                    {
+                        "order_id": 1,
+                        "side": "bid",
+                        "price": 100,
+                        "qty": 2,
+                        "maker": True,
+                    },
+                ),
+            ],
         )
 
     def test_materialized_actions_replay_to_matching_cython_snapshot(self):

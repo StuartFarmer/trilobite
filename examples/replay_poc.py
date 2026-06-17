@@ -39,16 +39,14 @@ def main() -> None:
     print("actions")
     for action in result.actions:
         print(
-            f"limit order_id={action.order_id} side={action.side.value} "
-            f"price={action.price} qty={action.qty} ts_ns={action.ts_ns}"
+            f"{action.type} ts_ns={action.ts_ns} trigger={action.trigger} "
+            f"payload={action.payload}"
         )
 
-    print("fills")
-    for fill in result.fills:
+    print("responses")
+    for response in result.responses:
         print(
-            f"fill order_id={fill.order_id} side={fill.side.value} "
-            f"price={fill.price} qty={fill.qty} maker={fill.maker} "
-            f"ts_ns={fill.ts_ns}"
+            f"{response.type} ts_ns={response.ts_ns} payload={response.payload}"
         )
 
     print("final_bid_queue")

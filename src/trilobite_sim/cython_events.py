@@ -20,6 +20,13 @@ from trilobite_sim.events import (
     Side,
     TradeEvent,
 )
+from trilobite_sim.outputs import (
+    ExchangeResponseEvent,
+    SimulationOutput,
+    ack_response_from_action,
+    fill_response_from_fill,
+    strategy_action_from_order_action,
+)
 
 
 KIND_BOOK = 1
@@ -344,6 +351,69 @@ def actions_from_cython_batch(
             continue
         raise ValueError(f"unsupported action kind: {kind!r}")
     return tuple(actions)
+
+
+def strategy_actions_from_cython_batch(
+    batch: CythonOrderActionBatch,
+    *,
+    trigger: int,
+    start_action_id: int = 1,
+) -> tuple:
+    """Convert Cython action rows into lean strategy action output rows."""
+
+    return tuple(
+        strategy_action_from_order_action(
+            action_id=start_action_id + index,
+            trigger=trigger,
+            action=action,
+        )
+        for index, action in enumerate(actions_from_cython_batch(batch))
+    )
+
+
+def exchange_responses_from_cython_batches(
+    *,
+    actions: CythonOrderActionBatch,
+    fills: CythonFillBatch,
+    start_action_id: int = 1,
+    start_response_id: int = 1,
+) -> tuple[ExchangeResponseEvent, ...]:
+    """Convert Cython action/fill rows into lean exchange response rows."""
+
+    responses: list[ExchangeResponseEvent] = []
+    response_id = start_response_id
+    for index, action in enumerate(actions_from_cython_batch(actions)):
+        responses.append(
+            ack_response_from_action(
+                response_id=response_id,
+                action_id=start_action_id + index,
+                action=action,
+            )
+        )
+        response_id += 1
+    for fill in fills.to_fill_events():
+        responses.append(
+            fill_response_from_fill(response_id=response_id, fill=fill)
+        )
+        response_id += 1
+    return tuple(responses)
+
+
+def simulation_output_from_cython_batches(
+    *,
+    actions: CythonOrderActionBatch,
+    fills: CythonFillBatch,
+    trigger: int,
+) -> SimulationOutput:
+    """Adapt Cython primitive result batches to the lean simulation output."""
+
+    return SimulationOutput(
+        actions=strategy_actions_from_cython_batch(actions, trigger=trigger),
+        responses=exchange_responses_from_cython_batches(
+            actions=actions,
+            fills=fills,
+        ),
+    )
 
 
 def encode_side(side: Side) -> int:

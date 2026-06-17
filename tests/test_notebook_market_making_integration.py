@@ -1,8 +1,12 @@
 import json
 import unittest
+from collections import Counter
 from pathlib import Path
 
-from examples.repo_market_making import run_repo_market_making_simulation
+from examples.repo_market_making import (
+    build_repo_strategy_events,
+    run_repo_market_making_simulation,
+)
 from trilobite_sim.events import Side
 
 
@@ -13,20 +17,25 @@ NOTEBOOK = ROOT / "notebooks" / "07_strategy_loop_market_maker.ipynb"
 class NotebookMarketMakingIntegrationTests(unittest.TestCase):
     def test_repo_market_making_simulation_collects_results(self):
         run = run_repo_market_making_simulation(root=ROOT)
-        summary = run.summary
+        fills = fill_payloads(run)
+        accounting = account_from_fill_payloads(fills)
+        top_fill_prices = Counter(
+            (fill["side"], fill["price"]) for fill in fills
+        ).most_common(8)
 
-        self.assertEqual(summary.event_count, 4719)
-        self.assertEqual(summary.book_event_count, 4527)
-        self.assertEqual(summary.trade_event_count, 192)
-        self.assertEqual(summary.action_count, 192)
-        self.assertEqual(summary.fill_count, 144)
-        self.assertEqual(summary.maker_fill_count, 144)
-        self.assertEqual(summary.total_fill_qty, 144000)
-        self.assertEqual(summary.position, 140000)
-        self.assertEqual(summary.cash_ticks, -106009899000)
-        self.assertEqual(summary.buy_qty, 142000)
-        self.assertEqual(summary.sell_qty, 2000)
-        self.assertEqual(summary.top_fill_prices[0], (("bid", 757231), 50))
+        self.assertEqual(len(build_repo_strategy_events(root=ROOT)), 4719)
+        self.assertEqual(run.strategy.book_events_seen, 4527)
+        self.assertEqual(run.strategy.trade_events_seen, 192)
+        self.assertEqual(len(run.output.actions), 192)
+        self.assertEqual(len(run.output.responses), 336)
+        self.assertEqual(len(fills), 144)
+        self.assertEqual(accounting["maker_fill_count"], 144)
+        self.assertEqual(accounting["total_fill_qty"], 144000)
+        self.assertEqual(accounting["position"], 140000)
+        self.assertEqual(accounting["cash_ticks"], -106009899000)
+        self.assertEqual(accounting["buy_qty"], 142000)
+        self.assertEqual(accounting["sell_qty"], 2000)
+        self.assertEqual(top_fill_prices[0], (("bid", 757231), 50))
         self.assertEqual(
             run.engine.snapshot(Side.BID, 757231),
             (("us", 1000, 54),),
@@ -47,10 +56,42 @@ class NotebookMarketMakingIntegrationTests(unittest.TestCase):
             with self.subTest(cell=index):
                 exec(compile(source, f"{NOTEBOOK}#cell-{index}", "exec"), namespace)
 
-        summary = namespace["summary"]
+        fills = namespace["fills"]
         accounting = namespace["accounting"]
-        self.assertEqual(summary.fill_count, 144)
-        self.assertEqual(accounting.position, 140000)
+        self.assertEqual(len(fills), 144)
+        self.assertEqual(accounting["position"], 140000)
+
+
+def fill_payloads(run):
+    return [
+        response.payload
+        for response in run.output.responses
+        if response.type == "fill"
+    ]
+
+
+def account_from_fill_payloads(fills):
+    account = {
+        "position": 0,
+        "cash_ticks": 0,
+        "buy_qty": 0,
+        "sell_qty": 0,
+        "maker_fill_count": 0,
+        "total_fill_qty": 0,
+    }
+    for fill in fills:
+        qty = fill["qty"]
+        account["total_fill_qty"] += qty
+        account["maker_fill_count"] += int(fill["maker"])
+        if fill["side"] == "bid":
+            account["position"] += qty
+            account["buy_qty"] += qty
+            account["cash_ticks"] -= fill["price"] * qty
+        else:
+            account["position"] -= qty
+            account["sell_qty"] += qty
+            account["cash_ticks"] += fill["price"] * qty
+    return account
 
 
 if __name__ == "__main__":

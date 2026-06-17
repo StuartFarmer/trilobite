@@ -69,5 +69,5 @@ def run_example():
 if __name__ == "__main__":
     replay_result, replay_engine = run_example()
     print(f"actions={len(replay_result.actions)}")
-    print(f"fills={len(replay_result.fills)}")
+    print(f"responses={len(replay_result.responses)}")
     print(f"bid_snapshot={replay_engine.snapshot(Side.BID, 100)}")

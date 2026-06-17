@@ -13,8 +13,12 @@ class ExampleTests(unittest.TestCase):
         )
 
         self.assertIn("actions", completed.stdout)
-        self.assertIn("fills", completed.stdout)
-        self.assertIn("fill order_id=1 side=bid price=100 qty=2", completed.stdout)
+        self.assertIn("responses", completed.stdout)
+        self.assertIn(
+            "fill ts_ns=2 payload={'order_id': 1, 'side': 'bid', "
+            "'price': 100, 'qty': 2, 'maker': True}",
+            completed.stdout,
+        )
         self.assertIn("final_bid_queue", completed.stdout)
 
 
