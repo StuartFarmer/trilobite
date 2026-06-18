@@ -6,9 +6,9 @@ Create a Portwine-style analyzer package with base class and explicit exports.
 **Demo**:
 `UV_CACHE_DIR=.uv-cache uv run pytest tests/test_analyzers.py -q`
 **Acceptance Checks**:
-- [ ] `Analyzer` exposes `analyze(actions, responses, *args, **kwargs)`.
-- [ ] `Analyzer` exposes optional `plot(actions, responses, *args, **kwargs)`.
-- [ ] `trilobite_sim.analyzers` exports the base class and concrete MVP analyzers.
+- [x] `Analyzer` exposes `analyze(actions, responses, *args, **kwargs)`.
+- [x] `Analyzer` exposes optional `plot(actions, responses, *args, **kwargs)`.
+- [x] `trilobite_sim.analyzers` exports the base class and concrete MVP analyzers.
 **Dependencies**:
 None.
 **Notes**:
@@ -20,9 +20,9 @@ Derive position, cash ticks, buy/sell quantity, maker counts, fill counts, and f
 **Demo**:
 `UV_CACHE_DIR=.uv-cache uv run pytest tests/test_analyzers.py tests/test_notebook_market_making_integration.py -q`
 **Acceptance Checks**:
-- [ ] Inventory analyzer derives final position and cash ticks from fill responses.
-- [ ] Fill metrics analyzer derives fill count, total filled quantity, maker ratio inputs, buy qty, and sell qty.
-- [ ] Analyzers ignore non-fill responses where appropriate.
+- [x] Inventory analyzer derives final position and cash ticks from fill responses.
+- [x] Fill metrics analyzer derives fill count, total filled quantity, maker ratio inputs, buy qty, and sell qty.
+- [x] Analyzers ignore non-fill responses where appropriate.
 **Dependencies**:
 D1.
 **Notes**:
@@ -34,9 +34,9 @@ Derive a conservative order lifecycle report from strategy actions plus exchange
 **Demo**:
 `UV_CACHE_DIR=.uv-cache uv run pytest tests/test_analyzers.py tests/test_replay_loop.py -q`
 **Acceptance Checks**:
-- [ ] Acked orders link through `ack.payload.action_id` and `ack.payload.order_id`.
-- [ ] Fill quantities aggregate by `order_id`.
-- [ ] Output includes first action timestamp, ack timestamp, filled qty, and simple status.
+- [x] Acked orders link through `ack.payload.action_id` and `ack.payload.order_id`.
+- [x] Fill quantities aggregate by `order_id`.
+- [x] Output includes first action timestamp, ack timestamp, filled qty, and simple status.
 **Dependencies**:
 D1, D2.
 **Notes**:
@@ -48,9 +48,9 @@ Derive cash, position, inventory value, and equity curve using caller-owned mark
 **Demo**:
 `UV_CACHE_DIR=.uv-cache uv run pytest tests/test_analyzers.py -q`
 **Acceptance Checks**:
-- [ ] Market events are supplied to analyzer config, not simulator output.
-- [ ] Analyzer supports a simple mid mark from best bid/best ask.
-- [ ] Analyzer returns plain dictionary/list results.
+- [x] Market events are supplied to analyzer config, not simulator output.
+- [x] Analyzer supports a simple mid mark from best bid/best ask.
+- [x] Analyzer returns plain dictionary/list results.
 **Dependencies**:
 D1, D2.
 **Notes**:
@@ -62,9 +62,9 @@ Show analyzer usage in README and the lean output demo notebook.
 **Demo**:
 Execute `notebooks/08_lean_simulation_outputs.ipynb` cells or run the notebook integration test if added.
 **Acceptance Checks**:
-- [ ] Notebook uses analyzers instead of local inventory/fill derivation where practical.
-- [ ] README documents the analyzer call style.
-- [ ] Docs state analyzers derive reports from action/response rows and do not modify run output.
+- [x] Notebook uses analyzers instead of local inventory/fill derivation where practical.
+- [x] README documents the analyzer call style.
+- [x] Docs state analyzers derive reports from action/response rows and do not modify run output.
 **Dependencies**:
 D1, D2, D3, D4.
 **Notes**:
@@ -76,9 +76,9 @@ Full project validation passes with the analyzer system.
 **Demo**:
 `COVERAGE_JSON=/tmp/trilobite_coverage_final.json scripts/test_full_coverage.sh`
 **Acceptance Checks**:
-- [ ] Full test suite passes.
-- [ ] Required coverage threshold is preserved.
-- [ ] Generated artifacts are not committed.
+- [x] Full test suite passes.
+- [x] Required coverage threshold is preserved.
+- [x] Generated artifacts are not committed.
 **Dependencies**:
 D1, D2, D3, D4, D5.
 **Notes**:

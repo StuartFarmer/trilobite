@@ -1,0 +1,52 @@
+{
+  "study_id": "S-0001",
+  "experiment_id": "E-0005",
+  "status": "supported",
+  "evidence": [
+    {
+      "experiment_id": "E-0001",
+      "result_id": "R-0001",
+      "status": "supported",
+      "checks": "Independent LOB oracle agreement",
+      "metric": "7 / 7 scenarios passed",
+      "supports": "Python replay matches deterministic L3-style LOB mechanics on tested scenarios",
+      "does_not_support": "Exact historical exchange fills from aggregate L2 data"
+    },
+    {
+      "experiment_id": "E-0002",
+      "result_id": "R-0001",
+      "status": "supported",
+      "checks": "Python/Cython observable parity",
+      "metric": "14 / 14 comparisons passed",
+      "supports": "Cython object and typed replay backends match Python on tested scenarios",
+      "does_not_support": "Untested venue-specific behavior or empirical queue realism"
+    },
+    {
+      "experiment_id": "E-0003",
+      "result_id": "R-0001",
+      "status": "supported",
+      "checks": "L2 queue-assumption trace consistency",
+      "metric": "6 / 6 scenarios passed; 21 trace rows",
+      "supports": "Modeled queue behavior is deterministic and explainable under declared assumptions",
+      "does_not_support": "True hidden queue position or calibrated venue realism"
+    },
+    {
+      "experiment_id": "E-0004",
+      "result_id": "R-0001",
+      "status": "supported",
+      "checks": "Three-ledger analyzer reconstruction",
+      "metric": "16 / 16 checks passed",
+      "supports": "Current outputs reconstruct tested audit, fill, inventory, cash, and equity metrics",
+      "does_not_support": "All possible future analyzers requiring no new fields"
+    }
+  ],
+  "all_prior_gates_supported": true,
+  "proposed_claim": "Trilobite can be treated as a bounded canonical replay simulator for deterministic LOB mechanics and modeled L2 queue replay under explicitly declared assumptions, across the tested Python and Cython backends, with current analyzer outputs reconstructible from market_events, strategy_actions, and exchange_responses.",
+  "claim_status": "proposed_review_required",
+  "unsupported_scope": [
+    "exact historical exchange-fill reconstruction from aggregate L2 data alone",
+    "empirical realism of queue-position assumptions without calibration data",
+    "venue-specific matching quirks not represented in the deterministic matrix",
+    "future analyzers that require fields not present in the current ledgers"
+  ]
+}

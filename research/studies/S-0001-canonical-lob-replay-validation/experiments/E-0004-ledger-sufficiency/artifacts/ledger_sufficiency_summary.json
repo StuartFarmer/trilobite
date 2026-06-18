@@ -1,0 +1,224 @@
+{
+  "study_id": "S-0001",
+  "experiment_id": "E-0004",
+  "posit_id": "P-0004",
+  "status": "supported",
+  "market_event_count": 3,
+  "strategy_action_count": 1,
+  "exchange_response_count": 2,
+  "audit_row_count": 6,
+  "check_count": 16,
+  "passed_count": 16,
+  "failed_count": 0,
+  "checks": [
+    {
+      "name": "trigger_resolves_to_market_event",
+      "actual": "book_level",
+      "expected": "book_level",
+      "passed": true
+    },
+    {
+      "name": "ack_resolves_to_action",
+      "actual": 1,
+      "expected": 1,
+      "passed": true
+    },
+    {
+      "name": "fill_resolves_to_order",
+      "actual": "new_limit",
+      "expected": "new_limit",
+      "passed": true
+    },
+    {
+      "name": "inventory_position",
+      "actual": 2,
+      "expected": 2,
+      "passed": true
+    },
+    {
+      "name": "inventory_cash_ticks",
+      "actual": -200,
+      "expected": -200,
+      "passed": true
+    },
+    {
+      "name": "fill_count",
+      "actual": 1,
+      "expected": 1,
+      "passed": true
+    },
+    {
+      "name": "maker_fill_count",
+      "actual": 1,
+      "expected": 1,
+      "passed": true
+    },
+    {
+      "name": "total_fill_qty",
+      "actual": 2,
+      "expected": 2,
+      "passed": true
+    },
+    {
+      "name": "lifecycle_status",
+      "actual": "partially_filled",
+      "expected": "partially_filled",
+      "passed": true
+    },
+    {
+      "name": "lifecycle_filled_qty",
+      "actual": 2,
+      "expected": 2,
+      "passed": true
+    },
+    {
+      "name": "equity_mark_price",
+      "actual": 100.5,
+      "expected": 100.5,
+      "passed": true
+    },
+    {
+      "name": "equity_inventory_value_ticks",
+      "actual": 201.0,
+      "expected": 201.0,
+      "passed": true
+    },
+    {
+      "name": "equity_ticks",
+      "actual": 1.0,
+      "expected": 1.0,
+      "passed": true
+    },
+    {
+      "name": "audit_row_count",
+      "actual": 6,
+      "expected": 6,
+      "passed": true
+    },
+    {
+      "name": "audit_timeline_first_kind",
+      "actual": "market_event",
+      "expected": "market_event",
+      "passed": true
+    },
+    {
+      "name": "audit_timeline_last_type",
+      "actual": "fill",
+      "expected": "fill",
+      "passed": true
+    }
+  ],
+  "audit_timeline": [
+    {
+      "kind": "market_event",
+      "id": 0,
+      "ts_ns": 1,
+      "type": "book_level"
+    },
+    {
+      "kind": "market_event",
+      "id": 1,
+      "ts_ns": 2,
+      "type": "book_level"
+    },
+    {
+      "kind": "strategy_action",
+      "id": 1,
+      "ts_ns": 2,
+      "type": "new_limit",
+      "trigger": 1
+    },
+    {
+      "kind": "exchange_response",
+      "id": 1,
+      "ts_ns": 2,
+      "type": "ack"
+    },
+    {
+      "kind": "market_event",
+      "id": 2,
+      "ts_ns": 3,
+      "type": "trade"
+    },
+    {
+      "kind": "exchange_response",
+      "id": 2,
+      "ts_ns": 3,
+      "type": "fill"
+    }
+  ],
+  "derived": {
+    "inventory": {
+      "position": 2,
+      "cash_ticks": -200,
+      "buy_qty": 2,
+      "sell_qty": 0
+    },
+    "fill_metrics": {
+      "fill_count": 1,
+      "maker_fill_count": 1,
+      "taker_fill_count": 0,
+      "total_fill_qty": 2,
+      "buy_qty": 2,
+      "sell_qty": 0,
+      "buy_notional": 200,
+      "sell_notional": 0,
+      "avg_buy_price": 100.0,
+      "avg_sell_price": null,
+      "maker_ratio": 1.0
+    },
+    "lifecycle": {
+      "orders": [
+        {
+          "order_id": 1,
+          "action_ids": [
+            1
+          ],
+          "action_types": [
+            "new_limit"
+          ],
+          "first_action_ts_ns": 2,
+          "last_action_ts_ns": 2,
+          "ack_ts_ns": 2,
+          "side": "bid",
+          "price": 100,
+          "submitted_qty": 3,
+          "filled_qty": 2,
+          "first_fill_ts_ns": 3,
+          "last_fill_ts_ns": 3,
+          "status": "partially_filled"
+        }
+      ]
+    },
+    "equity": {
+      "cash_ticks": -200,
+      "position": 2,
+      "mark_price": 100.5,
+      "inventory_value_ticks": 201.0,
+      "equity_ticks": 1.0,
+      "curve": [
+        {
+          "ts_ns": 2,
+          "cash_ticks": 0,
+          "position": 0,
+          "mark_price": 100.5,
+          "inventory_value_ticks": 0.0,
+          "equity_ticks": 0.0
+        },
+        {
+          "ts_ns": 3,
+          "cash_ticks": -200,
+          "position": 2,
+          "mark_price": 100.5,
+          "inventory_value_ticks": 201.0,
+          "equity_ticks": 1.0
+        }
+      ]
+    }
+  },
+  "caveats": [
+    "E-0004 validates sufficiency for current deterministic analyzer outputs only.",
+    "Future analyzers may require additional fields and must be separately justified.",
+    "Market events remain caller-owned input context; the simulator output remains only actions and responses."
+  ]
+}

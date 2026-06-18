@@ -1,0 +1,381 @@
+{
+  "study_id": "S-0001",
+  "experiment_id": "E-0001",
+  "posit_id": "P-0001",
+  "status": "supported",
+  "scenario_count": 7,
+  "passed_count": 7,
+  "failed_count": 0,
+  "required_mechanics": [
+    "cancel",
+    "fifo",
+    "market_order_sweep",
+    "partial_fill",
+    "price_priority",
+    "reduce",
+    "replace"
+  ],
+  "covered_mechanics": [
+    "active_taker_fill",
+    "cancel",
+    "cancel_reinsert",
+    "fifo",
+    "market_order_sweep",
+    "modeled_market_ahead",
+    "partial_fill",
+    "passive_maker_fill",
+    "price_priority",
+    "reduce",
+    "replace"
+  ],
+  "comparisons": [
+    {
+      "scenario": "fifo_same_price_our_orders",
+      "mechanics": [
+        "fifo",
+        "partial_fill",
+        "passive_maker_fill"
+      ],
+      "fills_match": true,
+      "snapshots_match": true,
+      "oracle_fills": [
+        {
+          "ts_ns": 3,
+          "order_id": 1,
+          "side": "bid",
+          "price": 100,
+          "qty": 2,
+          "maker": true
+        },
+        {
+          "ts_ns": 3,
+          "order_id": 2,
+          "side": "bid",
+          "price": 100,
+          "qty": 1,
+          "maker": true
+        }
+      ],
+      "trilobite_fills": [
+        {
+          "ts_ns": 3,
+          "order_id": 1,
+          "side": "bid",
+          "price": 100,
+          "qty": 2,
+          "maker": true
+        },
+        {
+          "ts_ns": 3,
+          "order_id": 2,
+          "side": "bid",
+          "price": 100,
+          "qty": 1,
+          "maker": true
+        }
+      ],
+      "oracle_snapshots": {
+        "bid:100": [
+          [
+            "us",
+            1,
+            2
+          ]
+        ]
+      },
+      "trilobite_snapshots": {
+        "bid:100": [
+          [
+            "us",
+            1,
+            2
+          ]
+        ]
+      },
+      "passed": true
+    },
+    {
+      "scenario": "market_ahead_queue_fill",
+      "mechanics": [
+        "fifo",
+        "modeled_market_ahead",
+        "partial_fill"
+      ],
+      "fills_match": true,
+      "snapshots_match": true,
+      "oracle_fills": [
+        {
+          "ts_ns": 3,
+          "order_id": 3,
+          "side": "bid",
+          "price": 100,
+          "qty": 2,
+          "maker": true
+        }
+      ],
+      "trilobite_fills": [
+        {
+          "ts_ns": 3,
+          "order_id": 3,
+          "side": "bid",
+          "price": 100,
+          "qty": 2,
+          "maker": true
+        }
+      ],
+      "oracle_snapshots": {
+        "bid:100": [
+          [
+            "us",
+            1,
+            3
+          ],
+          [
+            "market",
+            5,
+            null
+          ]
+        ]
+      },
+      "trilobite_snapshots": {
+        "bid:100": [
+          [
+            "us",
+            1,
+            3
+          ],
+          [
+            "market",
+            5,
+            null
+          ]
+        ]
+      },
+      "passed": true
+    },
+    {
+      "scenario": "market_order_best_price_sweep",
+      "mechanics": [
+        "price_priority",
+        "market_order_sweep",
+        "active_taker_fill"
+      ],
+      "fills_match": true,
+      "snapshots_match": true,
+      "oracle_fills": [
+        {
+          "ts_ns": 3,
+          "order_id": 4,
+          "side": "bid",
+          "price": 101,
+          "qty": 2,
+          "maker": false
+        },
+        {
+          "ts_ns": 3,
+          "order_id": 4,
+          "side": "bid",
+          "price": 102,
+          "qty": 2,
+          "maker": false
+        }
+      ],
+      "trilobite_fills": [
+        {
+          "ts_ns": 3,
+          "order_id": 4,
+          "side": "bid",
+          "price": 101,
+          "qty": 2,
+          "maker": false
+        },
+        {
+          "ts_ns": 3,
+          "order_id": 4,
+          "side": "bid",
+          "price": 102,
+          "qty": 2,
+          "maker": false
+        }
+      ],
+      "oracle_snapshots": {
+        "ask:101": [],
+        "ask:102": [
+          [
+            "market",
+            1,
+            null
+          ]
+        ]
+      },
+      "trilobite_snapshots": {
+        "ask:101": [],
+        "ask:102": [
+          [
+            "market",
+            1,
+            null
+          ]
+        ]
+      },
+      "passed": true
+    },
+    {
+      "scenario": "partial_passive_fill_leaves_remainder",
+      "mechanics": [
+        "partial_fill",
+        "passive_maker_fill"
+      ],
+      "fills_match": true,
+      "snapshots_match": true,
+      "oracle_fills": [
+        {
+          "ts_ns": 2,
+          "order_id": 5,
+          "side": "bid",
+          "price": 99,
+          "qty": 2,
+          "maker": true
+        }
+      ],
+      "trilobite_fills": [
+        {
+          "ts_ns": 2,
+          "order_id": 5,
+          "side": "bid",
+          "price": 99,
+          "qty": 2,
+          "maker": true
+        }
+      ],
+      "oracle_snapshots": {
+        "bid:99": [
+          [
+            "us",
+            3,
+            5
+          ]
+        ]
+      },
+      "trilobite_snapshots": {
+        "bid:99": [
+          [
+            "us",
+            3,
+            5
+          ]
+        ]
+      },
+      "passed": true
+    },
+    {
+      "scenario": "cancel_before_trade_prevents_fill",
+      "mechanics": [
+        "cancel"
+      ],
+      "fills_match": true,
+      "snapshots_match": true,
+      "oracle_fills": [],
+      "trilobite_fills": [],
+      "oracle_snapshots": {
+        "bid:98": []
+      },
+      "trilobite_snapshots": {
+        "bid:98": []
+      },
+      "passed": true
+    },
+    {
+      "scenario": "reduce_preserves_remaining_priority",
+      "mechanics": [
+        "reduce",
+        "partial_fill"
+      ],
+      "fills_match": true,
+      "snapshots_match": true,
+      "oracle_fills": [
+        {
+          "ts_ns": 3,
+          "order_id": 7,
+          "side": "bid",
+          "price": 97,
+          "qty": 3,
+          "maker": true
+        }
+      ],
+      "trilobite_fills": [
+        {
+          "ts_ns": 3,
+          "order_id": 7,
+          "side": "bid",
+          "price": 97,
+          "qty": 3,
+          "maker": true
+        }
+      ],
+      "oracle_snapshots": {
+        "bid:97": []
+      },
+      "trilobite_snapshots": {
+        "bid:97": []
+      },
+      "passed": true
+    },
+    {
+      "scenario": "replace_moves_order_to_new_price",
+      "mechanics": [
+        "replace",
+        "cancel_reinsert",
+        "partial_fill"
+      ],
+      "fills_match": true,
+      "snapshots_match": true,
+      "oracle_fills": [
+        {
+          "ts_ns": 4,
+          "order_id": 8,
+          "side": "bid",
+          "price": 95,
+          "qty": 2,
+          "maker": true
+        }
+      ],
+      "trilobite_fills": [
+        {
+          "ts_ns": 4,
+          "order_id": 8,
+          "side": "bid",
+          "price": 95,
+          "qty": 2,
+          "maker": true
+        }
+      ],
+      "oracle_snapshots": {
+        "bid:96": [],
+        "bid:95": [
+          [
+            "us",
+            2,
+            8
+          ]
+        ]
+      },
+      "trilobite_snapshots": {
+        "bid:96": [],
+        "bid:95": [
+          [
+            "us",
+            2,
+            8
+          ]
+        ]
+      },
+      "passed": true
+    }
+  ],
+  "caveats": [
+    "E-0001 validates deterministic exact-queue LOB mechanics only.",
+    "Aggregate L2 historical fill exactness is outside this experiment.",
+    "Cython backend parity is outside this experiment and belongs to E-0002."
+  ]
+}

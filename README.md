@@ -41,6 +41,32 @@ exchange_responses
 Accounting, summaries, PnL, order lifecycle reports, and risk metrics are
 derived from these rows later. They are not part of the simulator return value.
 
+## Output Analyzers
+
+Derived reports use Portwine-style analyzer classes with a direct
+`analyze(actions, responses)` call shape:
+
+```python
+from trilobite_sim.analyzers import (
+    EquityAnalyzer,
+    FillMetricsAnalyzer,
+    InventoryAnalyzer,
+    OrderLifecycleAnalyzer,
+)
+
+inventory = InventoryAnalyzer().analyze(output.actions, output.responses)
+fills = FillMetricsAnalyzer().analyze(output.actions, output.responses)
+orders = OrderLifecycleAnalyzer().analyze(output.actions, output.responses)
+```
+
+The simulator still returns only `strategy_actions` and `exchange_responses`.
+Analyzers derive reports after the run and do not alter run output. Any analyzer
+that needs input market context receives it explicitly:
+
+```python
+equity = EquityAnalyzer(market_events).analyze(output.actions, output.responses)
+```
+
 ## Developer Workflow
 
 Build the Cython backend:
