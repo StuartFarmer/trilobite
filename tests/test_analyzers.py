@@ -7,7 +7,7 @@ from trilobite_sim.analyzers import (
     InventoryAnalyzer,
     OrderLifecycleAnalyzer,
 )
-from trilobite_sim.book import QueueConfig
+from trilobite_sim.config import QueueConfig
 from trilobite_sim.events import BookAction, BookLevelEvent, Event, Side
 from trilobite_sim.outputs import ExchangeResponseEvent, StrategyActionEvent
 from trilobite_sim.replay import run_strategy_loop

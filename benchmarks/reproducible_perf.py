@@ -1,4 +1,4 @@
-"""Repeatable Python vs Cython benchmark harness.
+"""Repeatable replay benchmark harness.
 
 This script keeps benchmark setup deterministic and emits machine-readable JSON
 so runs can be compared over time.
@@ -45,14 +45,14 @@ def benchmark_cases(*, require_cython: bool) -> list[BenchmarkCase]:
             perf.bench_mixed_queue_reductions,
         ),
         (
-            "python_queue_object",
+            "cython_resolved_queue_object",
             lambda count: perf.queue_replay_payload(count),
-            perf.bench_python_queue_object_steps,
+            perf.bench_cython_resolved_queue_object_steps,
         ),
         (
-            "python_lifecycle_replay",
+            "cython_resolved_lifecycle_replay",
             lambda count: perf.lifecycle_replay_payload(count),
-            perf.bench_python_lifecycle_replay,
+            perf.bench_cython_resolved_lifecycle_replay,
         ),
     ]
 
@@ -165,12 +165,10 @@ def time_one_case(
 
 
 def backend_role(name: str) -> str:
-    if name.startswith("cython_typed"):
-        return "preferred_product_cython"
     if name.startswith("cython"):
-        return "compatibility_cython"
+        return "canonical_product_cython"
     if name.startswith("python"):
-        return "reference_python"
+        return "low_level_python_book"
     return "support"
 
 
@@ -189,11 +187,10 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     return {
         "metadata": {
             "backend_policy": (
-                "Typed Cython is the preferred product backend; Python is the "
-                "reference fallback; object Cython rows are compatibility paths."
+                "Typed Cython is the canonical product replay backend; Python "
+                "book cases are low-level queue microbenchmarks only."
             ),
-            "preferred_backend": "cython_typed",
-            "fallback_backend": "python",
+            "product_backend": "cython_typed",
             "python": sys.version,
             "platform": platform.platform(),
             "processor": platform.processor(),

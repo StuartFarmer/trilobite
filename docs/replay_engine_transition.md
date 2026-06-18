@@ -1,11 +1,11 @@
 # Replay Engine Transition
 
-This document defines the transition path from the Python reference replay
-engine to the Cython replay backend.
+This document records the transition from the Python reference replay engine to
+the canonical typed Cython replay backend.
 
 ## Current Roles
 
-Python remains the reference implementation. It owns:
+Python remains the orchestration and data-model layer. It owns:
 
 ```text
 canonical event dataclasses
@@ -13,10 +13,10 @@ JSON/CSV adapters
 strategy loop
 golden fixture tests
 benchmark harness
-reference queue semantics
+baseline queue semantics
 ```
 
-Compiled code should initially own only the replay engine hot path:
+Compiled code owns the replay engine hot path:
 
 ```text
 book-level market updates
@@ -41,19 +41,19 @@ apply_order_action(action) -> list[FillEvent]
 snapshot(side, price) -> tuple[tuple[str, int, int | None], ...]
 ```
 
-The current reference backend is:
+The canonical product backend is:
 
 ```python
-PythonReplayEngine
+create_replay_engine("cython")
 ```
 
-It wraps `MarketReplayBook` and is the behavior source of truth. The Cython
-backend must keep passing parity against it.
+It resolves to `trilobite_sim_cython.queue_backend.CythonTypedReplayEngine`.
 
 ## Parity Rule
 
 The Cython backend is not acceptable merely because it is faster. It must pass
-the same golden replay fixtures and lifecycle behavior as the Python backend.
+the golden replay fixtures and lifecycle behavior expected by the simulator
+contract.
 
 The fixture harness is:
 
@@ -64,12 +64,11 @@ PYTHONPATH=src:cython python3 -m pytest \
   tests/test_lifecycle_replay_fixtures.py
 ```
 
-The Python contract tests always run `PythonReplayEngine`. Cython parity lives
-in the Cython-specific contract tests and runs when `trilobite_sim_cython` is
-importable.
+The product contract tests resolve `create_replay_engine("cython")`.
+Cython-specific contract tests also instantiate the concrete typed backend when
+`trilobite_sim_cython` is importable.
 
 ```python
-trilobite_sim_cython.queue_backend.CythonReplayEngine
 trilobite_sim_cython.queue_backend.CythonTypedReplayEngine
 ```
 
@@ -125,7 +124,7 @@ golden fixtures pass for Python and Cython backends
 benchmark gain is material after Python/Cython boundary cost
 unsupported actions are explicit
 snapshot and fill outputs are normalized
-Python reference remains available for debugging
+Python queue/book primitives remain available for debugging
 ```
 
 Until then, compiled code is an optional backend, not the source of

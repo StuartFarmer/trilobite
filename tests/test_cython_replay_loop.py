@@ -1,7 +1,7 @@
 import importlib.util
 import unittest
 
-from trilobite_sim.book import MarketReplayBook, QueueConfig
+from trilobite_sim.config import QueueConfig
 from trilobite_sim.cython_events import (
     ACTION_LIMIT,
     CythonFillBatch,
@@ -30,7 +30,7 @@ except ModuleNotFoundError:
     "Cython queue backend extension is not built",
 )
 class CythonReplayLoopTests(unittest.TestCase):
-    def test_one_shot_limit_loop_matches_python_simulation_output(self):
+    def test_one_shot_limit_loop_matches_backend_simulation_output(self):
         from trilobite_sim_cython.queue_backend import (
             run_one_shot_limit_replay_batches,
         )
@@ -40,15 +40,16 @@ class CythonReplayLoopTests(unittest.TestCase):
             BookLevelEvent(ts_ns=1, side=Side.BID, price=100, qty=10),
             TradeEvent(ts_ns=2, taker_side=Side.ASK, price=100, qty=7),
         ]
-        python_result = run_replay(
+        backend_result = run_replay(
             events,
-            book=MarketReplayBook(config),
             strategy=OneShotLimitStrategy(
                 order_id=1,
                 side=Side.BID,
                 price=100,
                 qty=3,
             ),
+            backend="cython",
+            config=config,
         )
         market_batch = market_events_to_cython_batch(events)
 
@@ -74,7 +75,7 @@ class CythonReplayLoopTests(unittest.TestCase):
             trigger=0,
         )
 
-        self.assertEqual(cython_output, python_result)
+        self.assertEqual(cython_output, backend_result)
 
     def test_one_shot_loop_emits_expected_strategy_action_and_fill_response_rows(self):
         from trilobite_sim_cython.queue_backend import (
@@ -169,7 +170,7 @@ class CythonReplayLoopTests(unittest.TestCase):
 
     def test_materialized_actions_replay_to_matching_cython_snapshot(self):
         from trilobite_sim_cython.queue_backend import (
-            CythonReplayEngine,
+            CythonTypedReplayEngine,
             run_one_shot_limit_replay_batches,
         )
 
@@ -178,16 +179,16 @@ class CythonReplayLoopTests(unittest.TestCase):
             BookLevelEvent(ts_ns=1, side=Side.BID, price=100, qty=10),
             TradeEvent(ts_ns=2, taker_side=Side.ASK, price=100, qty=7),
         ]
-        python_book = MarketReplayBook(config)
+        reference_engine = CythonTypedReplayEngine(config)
         run_replay(
             events,
-            book=python_book,
             strategy=OneShotLimitStrategy(
                 order_id=1,
                 side=Side.BID,
                 price=100,
                 qty=3,
             ),
+            engine=reference_engine,
         )
         market_batch = market_events_to_cython_batch(events)
         cython_result = replay_result_from_raw(
@@ -206,7 +207,7 @@ class CythonReplayLoopTests(unittest.TestCase):
             )
         )
 
-        engine = CythonReplayEngine(config)
+        engine = CythonTypedReplayEngine(config)
         actions = list(actions_from_cython_batch(cython_result.actions))
         action_index = 0
         for event in events:
@@ -217,7 +218,7 @@ class CythonReplayLoopTests(unittest.TestCase):
 
         self.assertEqual(
             engine.snapshot(Side.BID, 100),
-            python_book.snapshot(Side.BID, 100),
+            reference_engine.snapshot(Side.BID, 100),
         )
 
     def test_one_shot_loop_emits_no_action_for_empty_market_batch(self):

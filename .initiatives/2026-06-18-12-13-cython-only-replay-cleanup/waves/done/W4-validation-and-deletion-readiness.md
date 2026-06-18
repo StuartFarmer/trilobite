@@ -1,6 +1,6 @@
 # W4: Validation And Deletion Readiness
 
-**Status**: TODO
+**Status**: DONE
 **Entry**:
 All product surfaces have been migrated to typed Cython.
 **Exit**:
@@ -17,6 +17,6 @@ D5, D6
 - S4.3-deletion-readiness-audit.md
 
 ## Exit Criteria
-- [ ] Cython extension rebuild succeeds from clean source.
-- [ ] Full pytest and coverage gates pass.
-- [ ] Guardrail scan has no product-path references to removed surfaces.
+- [x] Cython extension rebuild succeeds from clean source.
+- [x] Full pytest and coverage gates pass.
+- [x] Guardrail scan has no product-path references to removed surfaces.

@@ -6,7 +6,6 @@ try:
     from trilobite_sim_cython.queue_backend import (
         CythonPriceLevelQueue,
         CythonOrderRegistry,
-        CythonReplayEngine,
         CythonTypedBook,
         CythonTypedReplayEngine,
         CythonTypedSideBook,
@@ -33,7 +32,6 @@ else:
 __all__ = [
     "CythonPriceLevelQueue",
     "CythonOrderRegistry",
-    "CythonReplayEngine",
     "CythonTypedBook",
     "CythonTypedReplayEngine",
     "CythonTypedSideBook",

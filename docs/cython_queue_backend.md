@@ -1,8 +1,9 @@
 # Cython Queue Backend
 
-The Cython full-queue backend is a parallel implementation of the Python replay
-book. It does not replace `MarketReplayBook`, `PriceLevelQueue`, or
-`PythonReplayEngine`.
+The Cython full-queue backend is the canonical replay engine path. The Python
+book remains useful for low-level queue semantics and debugging, but product
+code should resolve replay engines through `create_replay_engine("cython")` or
+`create_replay_engine("auto")`.
 
 ## Current Backend
 
@@ -17,7 +18,7 @@ It exposes:
 ```text
 CythonPriceLevelQueue
 CythonOrderRegistry
-CythonReplayEngine
+CythonTypedReplayEngine
 CythonTypedBook
 CythonTypedSideBook
 run_queue_replay_batches
@@ -25,16 +26,19 @@ run_one_shot_limit_replay_batches
 run_typed_book_event_batches
 ```
 
-`CythonReplayEngine` mirrors the Python backend contract:
+`CythonTypedReplayEngine` implements the replay backend contract:
 
 ```text
 apply_market_event(event) -> list[FillEvent]
 apply_order_action(action) -> list[FillEvent]
 snapshot(side, price) -> tuple rows
+view() -> EngineStateView
+snapshot_order(order_id) -> tuple row | None
+snapshot_orders() -> tuple rows
 ```
 
-This lets tests run the Cython backend beside the Python backend without
-changing the reference path.
+This lets strategies use the same read-only state API against the canonical
+compiled backend.
 
 ## Build
 
@@ -75,8 +79,7 @@ PYTHONPATH=src:cython PYTHONDONTWRITEBYTECODE=1 \
 
 ## Supported Behavior
 
-The Cython backend currently supports the same core behavior as the Python
-reference for the current fixture set:
+The Cython backend currently supports:
 
 ```text
 book set/delete
@@ -133,16 +136,13 @@ recorded in `docs/cython_lifecycle_backend.md`.
 There are three lanes:
 
 ```text
-Python reference:
-  PythonReplayEngine -> MarketReplayBook -> PriceLevelQueue
+Cython object replay:
+  CythonTypedReplayEngine object methods -> list[FillEvent]
 
-Cython compatibility:
-  CythonReplayEngine object methods -> list[FillEvent]
-
-Cython hot path:
+Cython batch replay:
   run_queue_replay_batches -> typed queue chunks -> primitive fill arrays
 
-Cython typed full replay:
+Cython explicit typed batch replay:
   CythonTypedReplayEngine -> typed price store + order registry
   run_typed_queue_replay_batches -> primitive fill arrays
 
@@ -173,8 +173,8 @@ apply action
 ```
 
 The current compiled policy is intentionally narrow: one-shot limit order only.
-Arbitrary Python callback strategies still belong to the Python object loop or
-the Cython object compatibility lane.
+Arbitrary Python callback strategies should use `run_strategy_loop()` with the
+canonical Cython backend resolver.
 
 ## Benchmark Snapshot
 
@@ -188,9 +188,9 @@ PYTHONPATH=src:cython PYTHONDONTWRITEBYTECODE=1 \
 Representative local queue cases:
 
 ```text
-python_queue_object      ~1.14M/s
+cython_resolved_queue_object ~1.14M/s
 cython_queue_object      ~1.64M/s
-python_replay_oneshot    ~1.11M/s
+cython_replay_oneshot    ~1.11M/s
 cython_queue_batch_hot   ~5.45M/s
 cython_replay_oneshot_hot ~5.47M/s
 ```
@@ -200,7 +200,7 @@ production readiness.
 
 ## Integration Posture
 
-Use the Cython backend as an opt-in backend:
+Use the typed Cython backend as the canonical backend:
 
 ```text
 Python reference remains authoritative.

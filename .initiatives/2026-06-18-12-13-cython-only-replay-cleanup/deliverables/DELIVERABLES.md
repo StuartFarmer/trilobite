@@ -6,8 +6,8 @@
 **Demo**:
 `python -c "from trilobite_sim.config import QueueConfig; print(QueueConfig())"`
 **Acceptance Checks**:
-- [ ] Product modules import `QueueConfig` from a neutral module.
-- [ ] `trilobite_sim.book` is not imported by Cython product resolver code.
+- [x] Product modules import `QueueConfig` from a neutral module.
+- [x] `trilobite_sim.book` is not imported by Cython product resolver code.
 **Dependencies**:
 None.
 **Notes**:
@@ -20,9 +20,9 @@ backend instance; Python fallback mode is removed from product behavior.
 **Demo**:
 `python -c "from trilobite_sim.engine import create_replay_engine; print(type(create_replay_engine()).__name__)"`
 **Acceptance Checks**:
-- [ ] `backend="python"` is no longer accepted by product resolver APIs.
-- [ ] Missing Cython raises a clear actionable backend/build error.
-- [ ] `backend="auto"` either maps to typed Cython or is retired in favor of
+- [x] `backend="python"` is no longer accepted by product resolver APIs.
+- [x] Missing Cython raises a clear actionable backend/build error.
+- [x] `backend="auto"` either maps to typed Cython or is retired in favor of
   direct typed Cython default behavior.
 **Dependencies**:
 D1.
@@ -36,10 +36,10 @@ examples, notebooks, and benchmarks.
 **Demo**:
 `python -c "import trilobite_sim_cython as c; assert not hasattr(c, 'CythonReplayEngine')"`
 **Acceptance Checks**:
-- [ ] No source reference remains to `CythonReplayEngine` outside historical
+- [x] No source reference remains to `CythonReplayEngine` outside historical
   initiative notes.
-- [ ] `CythonTypedReplayEngine` owns the object replay backend contract.
-- [ ] Cython rebuild succeeds after removal.
+- [x] `CythonTypedReplayEngine` owns the object replay backend contract.
+- [x] Cython rebuild succeeds after removal.
 **Dependencies**:
 D1, D2.
 **Notes**:
@@ -52,9 +52,9 @@ are migrated to `run_strategy_loop` and `run_replay` is removed/deprecated.
 **Demo**:
 `pytest tests/test_strategy_loop.py tests/test_cython_backend_contract.py -q`
 **Acceptance Checks**:
-- [ ] Product replay code does not instantiate `MarketReplayBook`.
-- [ ] Strategy callbacks receive `EngineStateView` over typed Cython state.
-- [ ] Output-ledger behavior remains unchanged for actions and responses.
+- [x] Product replay code does not instantiate `MarketReplayBook`.
+- [x] Strategy callbacks receive `EngineStateView` over typed Cython state.
+- [x] Output-ledger behavior remains unchanged for actions and responses.
 **Dependencies**:
 D2, D3.
 **Notes**:
@@ -68,11 +68,11 @@ validation.
 **Demo**:
 `scripts/test_full_coverage.sh`
 **Acceptance Checks**:
-- [ ] Replay behavior tests use golden fixtures, typed Cython snapshots, and
+- [x] Replay behavior tests use golden fixtures, typed Cython snapshots, and
   lean output assertions instead of Python replay-oracle comparisons.
-- [ ] Main benchmark harness reports typed Cython product cases without Python
+- [x] Main benchmark harness reports typed Cython product cases without Python
   replay cases in the default suite.
-- [ ] Product notebooks execute without `backend='python'` or
+- [x] Product notebooks execute without `backend='python'` or
   `MarketReplayBook`.
 **Dependencies**:
 D1, D2, D3, D4.
@@ -86,9 +86,9 @@ replay can run without Python matcher implementation imports.
 **Demo**:
 `rg -n "PythonReplayEngine|MarketReplayBook|CythonReplayEngine|BookStateView|backend=['\\\"]python" src tests examples benchmarks notebooks README.md docs`
 **Acceptance Checks**:
-- [ ] Guardrail scan has no product-path hits.
-- [ ] Full pytest and full coverage pass after a clean Cython rebuild.
-- [ ] Any remaining Python reference code is clearly non-product or removed.
+- [x] Guardrail scan has no product-path hits.
+- [x] Full pytest and full coverage pass after a clean Cython rebuild.
+- [x] Any remaining Python reference code is clearly non-product or removed.
 **Dependencies**:
 D1, D2, D3, D4, D5.
 **Notes**:

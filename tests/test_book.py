@@ -1,7 +1,8 @@
 import unittest
 from types import SimpleNamespace
 
-from trilobite_sim.book import BookLevelState, MarketReplayBook, QueueConfig
+from trilobite_sim.book import BookLevelState, MarketReplayBook
+from trilobite_sim.config import QueueConfig
 from trilobite_sim.events import (
     BookAction,
     BookLevelEvent,
@@ -58,6 +59,13 @@ class MarketReplayBookTests(unittest.TestCase):
         state = BookLevelState(side=Side.BID, price=100)
 
         self.assertEqual(state.snapshot(), ())
+
+    def test_promoting_already_promoted_level_returns_existing_queue(self):
+        state = BookLevelState(side=Side.BID, price=100, market_qty=2)
+        queue = state.promote()
+
+        self.assertIs(state.promote(), queue)
+        self.assertEqual(state.market_qty, 0)
 
     def test_apply_book_delete(self):
         book = MarketReplayBook()
@@ -167,6 +175,24 @@ class MarketReplayBookTests(unittest.TestCase):
             ),
         )
 
+    def test_book_set_same_visible_qty_keeps_promoted_level_unchanged(self):
+        book = MarketReplayBook(QueueConfig(placement_ahead_fraction=0.5))
+        book.apply_book_event(
+            BookLevelEvent(ts_ns=1, side=Side.BID, price=100, qty=10)
+        )
+        book.apply_limit_order(
+            LimitOrderAction(ts_ns=2, order_id=1, side=Side.BID, price=100, qty=3)
+        )
+
+        book.apply_book_event(
+            BookLevelEvent(ts_ns=3, side=Side.BID, price=100, qty=10)
+        )
+
+        self.assertEqual(
+            book.snapshot(Side.BID, 100),
+            (("market", 5, None), ("us", 3, 1), ("market", 5, None)),
+        )
+
     def test_book_set_decrease_removes_empty_promoted_level(self):
         book = MarketReplayBook(QueueConfig(placement_ahead_fraction=0.5))
         book.apply_book_event(
@@ -230,6 +256,32 @@ class MarketReplayBookTests(unittest.TestCase):
             ),
             [],
         )
+        self.assertEqual(book.snapshot(Side.BID, 100), ())
+
+    def test_trade_pure_level_keeps_remaining_market_qty(self):
+        book = MarketReplayBook()
+        book.apply_book_event(
+            BookLevelEvent(ts_ns=1, side=Side.BID, price=100, qty=3)
+        )
+
+        fills = book.apply_trade_event(
+            TradeEvent(ts_ns=2, taker_side=Side.ASK, price=100, qty=1)
+        )
+
+        self.assertEqual(fills, [])
+        self.assertEqual(book.snapshot(Side.BID, 100), (("market", 2, None),))
+
+    def test_trade_consumes_promoted_level_and_removes_empty_price(self):
+        book = MarketReplayBook(QueueConfig(placement_ahead_fraction=0.0))
+        book.apply_limit_order(
+            LimitOrderAction(ts_ns=1, order_id=1, side=Side.BID, price=100, qty=2)
+        )
+
+        fills = book.apply_trade_event(
+            TradeEvent(ts_ns=2, taker_side=Side.ASK, price=100, qty=2)
+        )
+
+        self.assertEqual([(fill.order_id, fill.qty) for fill in fills], [(1, 2)])
         self.assertEqual(book.snapshot(Side.BID, 100), ())
 
     def test_trade_routes_to_ask_queue_for_buy_taker(self):
@@ -347,6 +399,15 @@ class MarketReplayBookTests(unittest.TestCase):
             book.snapshot(Side.BID, 100),
             (("market", 5, None), ("market", 5, None)),
         )
+
+    def test_cancel_order_removes_empty_level(self):
+        book = MarketReplayBook()
+        book.apply_limit_order(
+            LimitOrderAction(ts_ns=1, order_id=1, side=Side.ASK, price=101, qty=4)
+        )
+
+        self.assertTrue(book.cancel_order(CancelOrderAction(ts_ns=2, order_id=1)))
+        self.assertEqual(book.snapshot(Side.ASK, 101), ())
 
     def test_lifecycle_actions_miss_missing_order(self):
         book = MarketReplayBook()

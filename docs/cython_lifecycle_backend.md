@@ -1,15 +1,19 @@
 # Cython Lifecycle Backend
 
-This document records the current simulator semantics for the Cython queue backend and the matching Python reference.
+This document records the current simulator semantics for the canonical typed
+Cython queue backend.
 
 ## Backend Paths
 
-- `PythonReplayEngine` is the reference implementation.
-- `CythonReplayEngine` mirrors the reference with Cython queue mechanics.
-- `run_queue_replay_batches()` runs typed market/action arrays through the Cython replay path.
-- `CythonTypedReplayEngine` uses typed price-level lookup plus `CythonOrderRegistry` for lifecycle lookup.
-- `run_typed_queue_replay_batches()` runs typed market/action arrays through the typed replay engine.
-- `CythonTypedBook` is a typed book-level market-data store for set/delete updates and best-price traversal. It is not yet the full queue replay engine.
+- `CythonTypedReplayEngine` is the canonical product replay backend.
+- `create_replay_engine("cython")` and `create_replay_engine("auto")` both
+  resolve to `CythonTypedReplayEngine` when the extension is installed.
+- `run_queue_replay_batches()` runs typed market/action arrays through the same
+  typed replay engine.
+- `run_typed_queue_replay_batches()` remains as an explicit typed batch helper
+  during migration.
+- `CythonTypedBook` is a typed book-level market-data store for set/delete
+  updates and best-price traversal.
 
 ## Supported Actions
 
@@ -70,7 +74,7 @@ These are simulator semantics, not venue-specific order-entry rules. Later venue
 
 ## Current Limitations
 
-- The compatibility `CythonReplayEngine` still uses Python dictionaries for queue-bearing price-level state.
-- `CythonTypedReplayEngine` is the typed full-queue path, but the older `CythonReplayEngine` remains available for compatibility and comparison.
-- Queue-bearing levels in `CythonTypedReplayEngine` use typed price indexes and Python-owned Cython queue objects. The next deeper optimization would move the queue object references into a more compact typed storage layout.
+- Queue-bearing levels in `CythonTypedReplayEngine` use typed price indexes and
+  Python-owned Cython queue objects. The next deeper optimization would move the
+  queue object references into a more compact typed storage layout.
 - Replace/reduce behavior is intentionally generic and should be revisited for venue-specific semantics.

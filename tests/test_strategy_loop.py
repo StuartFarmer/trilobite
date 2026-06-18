@@ -1,8 +1,8 @@
 import unittest
 from unittest.mock import patch
 
-from trilobite_sim.book import QueueConfig
-from trilobite_sim.engine import PythonReplayEngine
+from trilobite_sim.config import QueueConfig
+from trilobite_sim.engine import create_replay_engine
 from trilobite_sim.events import (
     BookAction,
     BookLevelEvent,
@@ -185,8 +185,8 @@ class StrategyLoopPrimitiveTests(unittest.TestCase):
             )
 
     def test_generic_book_stream_matches_canonical_book_stream(self):
-        generic_backend = PythonReplayEngine()
-        canonical_backend = PythonReplayEngine()
+        generic_backend = create_replay_engine("cython")
+        canonical_backend = create_replay_engine("cython")
 
         generic_backend.apply_event(
             Event(
@@ -205,8 +205,8 @@ class StrategyLoopPrimitiveTests(unittest.TestCase):
         )
 
     def test_generic_trade_stream_matches_canonical_trade_stream(self):
-        generic_backend = PythonReplayEngine()
-        canonical_backend = PythonReplayEngine()
+        generic_backend = create_replay_engine("cython")
+        canonical_backend = create_replay_engine("cython")
         for backend in (generic_backend, canonical_backend):
             backend.apply_market_event(
                 BookLevelEvent(ts_ns=1, side=Side.BID, price=100, qty=10)
@@ -234,7 +234,7 @@ class StrategyLoopPrimitiveTests(unittest.TestCase):
         )
 
     def test_unknown_generic_event_is_noop(self):
-        backend = PythonReplayEngine()
+        backend = create_replay_engine("cython")
 
         fills = backend.apply_event(
             Event(ts_ns=1, type="timer", payload={"name": "heartbeat"})
@@ -244,14 +244,14 @@ class StrategyLoopPrimitiveTests(unittest.TestCase):
         self.assertEqual(backend.snapshot(Side.BID, 100), ())
 
     def test_engine_dispatches_canonical_market_event(self):
-        backend = PythonReplayEngine()
+        backend = create_replay_engine("cython")
 
         backend.apply_event(BookLevelEvent(ts_ns=1, side=Side.BID, price=100, qty=10))
 
         self.assertEqual(backend.snapshot(Side.BID, 100), (("market", 10, None),))
 
     def test_engine_rejects_unsupported_market_and_order_objects(self):
-        backend = PythonReplayEngine()
+        backend = create_replay_engine("cython")
 
         with self.assertRaises(TypeError):
             backend.apply_market_event(object())  # type: ignore[arg-type]
@@ -259,7 +259,7 @@ class StrategyLoopPrimitiveTests(unittest.TestCase):
             backend.apply_order_action(object())  # type: ignore[arg-type]
 
     def test_engine_applies_lifecycle_order_actions(self):
-        backend = PythonReplayEngine()
+        backend = create_replay_engine("cython")
         backend.apply_market_event(
             BookLevelEvent(ts_ns=1, side=Side.BID, price=100, qty=10)
         )
@@ -329,7 +329,7 @@ class StrategyLoopPrimitiveTests(unittest.TestCase):
             def on_stop(self, state):
                 return None
 
-        engine = PythonReplayEngine()
+        engine = create_replay_engine("cython")
         with patch(
             "trilobite_sim.replay.create_replay_engine",
             return_value=engine,
@@ -370,7 +370,7 @@ class StrategyLoopPrimitiveTests(unittest.TestCase):
                 )
             ],
             strategy=JoinBidStrategy(),
-            backend="python",
+            backend="cython",
         )
 
         self.assertEqual([action.type for action in result.actions], ["new_limit"])
@@ -380,8 +380,8 @@ class StrategyLoopPrimitiveTests(unittest.TestCase):
             run_strategy_loop(
                 [Event(ts_ns=1, type="timer")],
                 strategy=NoopStrategy(),
-                engine=PythonReplayEngine(),
-                backend="python",
+                engine=create_replay_engine("cython"),
+                backend="cython",
             )
 
     def test_run_strategy_loop_rejects_engine_and_config_together(self):
@@ -389,14 +389,14 @@ class StrategyLoopPrimitiveTests(unittest.TestCase):
             run_strategy_loop(
                 [Event(ts_ns=1, type="timer")],
                 strategy=NoopStrategy(),
-                engine=PythonReplayEngine(),
+                engine=create_replay_engine("cython"),
                 config=QueueConfig(),
             )
 
     def test_run_strategy_loop_applies_one_shot_strategy_action(self):
         from trilobite_sim.strategy import OneShotLimitStrategy
 
-        engine = PythonReplayEngine()
+        engine = create_replay_engine("cython")
         result = run_strategy_loop(
             [
                 Event(
@@ -450,7 +450,7 @@ class StrategyLoopPrimitiveTests(unittest.TestCase):
             def on_stop(self, state):
                 return None
 
-        engine = PythonReplayEngine()
+        engine = create_replay_engine("cython")
         result = run_strategy_loop(
             [Event(ts_ns=1, type="timer")],
             strategy=MultiActionStrategy(),

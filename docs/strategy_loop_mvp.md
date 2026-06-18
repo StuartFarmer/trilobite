@@ -106,14 +106,14 @@ class JoinBestBid:
 ## Backtester Loop
 
 ```python
-from trilobite_sim.engine import PythonReplayEngine
+from trilobite_sim.engine import create_replay_engine
 from trilobite_sim.replay import run_strategy_loop
 
 
 result = run_strategy_loop(
     events,
     strategy=JoinBestBid(qty=3),
-    engine=PythonReplayEngine(),
+    engine=create_replay_engine("cython"),
 )
 ```
 
@@ -127,7 +127,7 @@ Initial state view methods can stay small:
 from trilobite_sim.state_view import MarketStateView
 ```
 
-The current `BookStateView` supports:
+The current `EngineStateView` supports:
 
 - `best_bid()`
 - `best_ask()`

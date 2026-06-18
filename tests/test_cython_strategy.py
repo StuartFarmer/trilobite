@@ -2,7 +2,7 @@ import importlib.util
 import unittest
 from array import array
 
-from trilobite_sim.book import MarketReplayBook, QueueConfig
+from trilobite_sim.config import QueueConfig
 from trilobite_sim.events import BookLevelEvent, Side, TradeEvent
 from trilobite_sim.replay import run_replay
 
@@ -39,7 +39,6 @@ class CythonStrategyTests(unittest.TestCase):
     def test_cython_strategy_matches_replay_contract(self):
         from trilobite_sim_cython.strategies import CythonOneShotLimitStrategy
 
-        book = MarketReplayBook(QueueConfig(placement_ahead_fraction=0.5))
         strategy = CythonOneShotLimitStrategy(
             order_id=1,
             side=Side.BID,
@@ -52,8 +51,9 @@ class CythonStrategyTests(unittest.TestCase):
                 BookLevelEvent(ts_ns=1, side=Side.BID, price=100, qty=10),
                 TradeEvent(ts_ns=2, taker_side=Side.ASK, price=100, qty=7),
             ],
-            book=book,
             strategy=strategy,
+            backend="cython",
+            config=QueueConfig(placement_ahead_fraction=0.5),
         )
 
         self.assertEqual(

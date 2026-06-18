@@ -4,20 +4,17 @@ from __future__ import annotations
 
 from typing import Iterable, Sequence
 
-from trilobite_sim.book import MarketReplayBook, QueueConfig
-from trilobite_sim.engine import BackendSpec, PythonReplayEngine, create_replay_engine
+from trilobite_sim.config import QueueConfig
+from trilobite_sim.engine import (
+    BackendSpec,
+    ReplayEngineBackend,
+    create_replay_engine,
+)
 from trilobite_sim.events import (
-    BookLevelEvent,
-    CancelOrderAction,
     Event,
     FillEvent,
-    LimitOrderAction,
-    MarketOrderAction,
     MarketEvent,
     OrderAction,
-    ReduceOrderAction,
-    ReplaceOrderAction,
-    TradeEvent,
 )
 from trilobite_sim.outputs import (
     ExchangeResponseEvent,
@@ -45,17 +42,24 @@ def normalize_actions(
 def run_replay(
     events: Iterable[MarketEvent],
     *,
-    book: MarketReplayBook,
     strategy: Strategy,
+    engine: ReplayEngineBackend | None = None,
+    backend: BackendSpec = "auto",
+    config: QueueConfig | None = None,
 ) -> SimulationOutput:
     """Process market events, then strategy actions, in deterministic order."""
 
+    if engine is not None and (backend != "auto" or config is not None):
+        raise ValueError("pass either engine= or backend=/config=, not both")
+    replay_backend = (
+        engine if engine is not None else create_replay_engine(backend, config)
+    )
     builder = _SimulationOutputBuilder()
     for trigger, event in enumerate(events):
-        builder.extend_fills(_apply_market_event(book, event))
-        action = strategy.on_event(event, book)
+        builder.extend_fills(replay_backend.apply_market_event(event))
+        action = strategy.on_event(event, replay_backend.view())
         for action in normalize_actions(action):
-            fills = _apply_order_action(book, action)
+            fills = replay_backend.apply_order_action(action)
             builder.append_accepted_action(trigger=trigger, action=action)
             builder.extend_fills(fills)
     return builder.build()
@@ -65,7 +69,7 @@ def run_strategy_loop(
     events: Iterable[Event],
     *,
     strategy: Strategy,
-    engine: PythonReplayEngine | None = None,
+    engine: ReplayEngineBackend | None = None,
     backend: BackendSpec = "auto",
     config: QueueConfig | None = None,
 ) -> SimulationOutput:
@@ -127,36 +131,3 @@ class _SimulationOutputBuilder:
             actions=tuple(self._actions),
             responses=tuple(self._responses),
         )
-
-
-def _apply_market_event(
-    book: MarketReplayBook,
-    event: MarketEvent,
-) -> list[FillEvent]:
-    if isinstance(event, BookLevelEvent):
-        book.apply_book_event(event)
-        return []
-    if isinstance(event, TradeEvent):
-        return book.apply_trade_event(event)
-    raise TypeError(f"unsupported market event: {event!r}")
-
-
-def _apply_order_action(
-    book: MarketReplayBook,
-    action: OrderAction,
-) -> list[FillEvent]:
-    if isinstance(action, LimitOrderAction):
-        book.apply_limit_order(action)
-        return []
-    if isinstance(action, MarketOrderAction):
-        return book.apply_market_order(action)
-    if isinstance(action, CancelOrderAction):
-        book.cancel_order(action)
-        return []
-    if isinstance(action, ReduceOrderAction):
-        book.reduce_order(action)
-        return []
-    if isinstance(action, ReplaceOrderAction):
-        book.replace_order(action)
-        return []
-    raise NotImplementedError(f"unsupported order action: {action!r}")

@@ -1,6 +1,6 @@
 # W2: Remove Legacy Cython Backend
 
-**Status**: TODO
+**Status**: DONE
 **Entry**:
 Typed Cython resolver path is canonical and product code no longer needs Python
 fallback.
@@ -19,6 +19,6 @@ D3, D4
 - S2.3-complete-typed-state-view.md
 
 ## Exit Criteria
-- [ ] No public export or source definition of `CythonReplayEngine` remains.
-- [ ] Cython contract tests exercise `CythonTypedReplayEngine` only.
-- [ ] Strategy state can inspect typed Cython order state where available.
+- [x] No public export or source definition of `CythonReplayEngine` remains.
+- [x] Cython contract tests exercise `CythonTypedReplayEngine` only.
+- [x] Strategy state can inspect typed Cython order state where available.

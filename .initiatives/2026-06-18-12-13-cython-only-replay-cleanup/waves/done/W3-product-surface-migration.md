@@ -1,6 +1,6 @@
 # W3: Product Surface Migration
 
-**Status**: TODO
+**Status**: DONE
 **Entry**:
 Canonical typed Cython backend is the only replay implementation surface.
 **Exit**:
@@ -19,7 +19,7 @@ D4, D5
 - S3.4-migrate-docs-and-benchmarks.md
 
 ## Exit Criteria
-- [ ] Product replay APIs no longer accept `book=MarketReplayBook`.
-- [ ] Tests do not use Python replay as the behavior oracle.
-- [ ] Product notebooks/examples run through typed Cython.
-- [ ] README and benchmark docs describe typed Cython as the canonical backend.
+- [x] Product replay APIs no longer accept `book=MarketReplayBook`.
+- [x] Tests do not use Python replay as the behavior oracle.
+- [x] Product notebooks/examples run through typed Cython.
+- [x] README and benchmark docs describe typed Cython as the canonical backend.

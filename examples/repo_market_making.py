@@ -13,7 +13,7 @@ if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
 from trilobite_sim.adapters import iter_order_book_file, iter_trade_file
-from trilobite_sim.book import QueueConfig
+from trilobite_sim.config import QueueConfig
 from trilobite_sim.engine import ReplayEngineBackend, create_replay_engine
 from trilobite_sim.events import (
     BookLevelEvent,

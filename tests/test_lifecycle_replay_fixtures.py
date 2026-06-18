@@ -3,8 +3,8 @@ import json
 import unittest
 from pathlib import Path
 
-from trilobite_sim.book import QueueConfig
-from trilobite_sim.engine import PythonReplayEngine
+from trilobite_sim.config import QueueConfig
+from trilobite_sim.engine import create_replay_engine
 from trilobite_sim.events import (
     BookAction,
     BookLevelEvent,
@@ -28,11 +28,14 @@ except ModuleNotFoundError:
 
 
 class LifecycleReplayFixtureTests(unittest.TestCase):
-    def test_python_lifecycle_fixtures(self):
+    def test_typed_cython_lifecycle_fixtures(self):
         for fixture_path in sorted(FIXTURE_DIR.glob("*.json")):
             fixture = json.loads(fixture_path.read_text())
             with self.subTest(fixture=fixture_path.name):
-                fills, backend = run_fixture(PythonReplayEngine, fixture)
+                fills, backend = run_fixture(
+                    lambda config: create_replay_engine("cython", config),
+                    fixture,
+                )
 
                 self.assertEqual(fills, fixture["expected_fills"])
                 assert_expected_snapshots(self, backend, fixture)
@@ -42,14 +45,11 @@ class LifecycleReplayFixtureTests(unittest.TestCase):
         "Cython queue backend extension is not built",
     )
     def test_cython_lifecycle_fixtures(self):
-        from trilobite_sim_cython.queue_backend import (
-            CythonReplayEngine,
-            CythonTypedReplayEngine,
-        )
+        from trilobite_sim_cython.queue_backend import CythonTypedReplayEngine
 
         for fixture_path in sorted(FIXTURE_DIR.glob("*.json")):
             fixture = json.loads(fixture_path.read_text())
-            for backend_factory in (CythonReplayEngine, CythonTypedReplayEngine):
+            for backend_factory in (CythonTypedReplayEngine,):
                 with self.subTest(
                     fixture=fixture_path.name,
                     backend=backend_factory.__name__,

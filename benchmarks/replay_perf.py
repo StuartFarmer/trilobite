@@ -14,18 +14,21 @@ from typing import Callable, Iterable
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
-if str(SRC) not in sys.path:
-    sys.path.insert(0, str(SRC))
+CYTHON = ROOT / "cython"
+for path in (SRC, CYTHON):
+    if str(path) not in sys.path:
+        sys.path.insert(0, str(path))
 
 from trilobite_sim.adapters import iter_order_book_file, iter_trade_file
-from trilobite_sim.book import MarketReplayBook, QueueConfig
+from trilobite_sim.book import MarketReplayBook
+from trilobite_sim.config import QueueConfig
 from trilobite_sim.cython_events import (
     SIDE_BID,
     market_events_to_cython_batch,
     order_actions_to_cython_batch,
 )
 from trilobite_sim.cython_reference import run_quoteable_spread_reference
-from trilobite_sim.engine import PythonReplayEngine
+from trilobite_sim.engine import create_replay_engine
 from trilobite_sim.events import (
     BookLevelEvent,
     LimitOrderAction,
@@ -237,27 +240,28 @@ def bench_mixed_queue_reductions(events: list[BookLevelEvent]) -> int:
 
 
 def bench_full_replay_noop(events: list[BookLevelEvent]) -> int:
-    book = MarketReplayBook(QueueConfig(optimistic_cancel_probability=0.0))
     result = run_replay(
         events,
-        book=book,
         strategy=NoopStrategy(),
+        backend="cython",
+        config=QueueConfig(optimistic_cancel_probability=0.0),
     )
-    return len(events) + len(result.fills) + len(result.actions)
+    return len(events) + len(result.responses) + len(result.actions)
 
 
-def bench_python_replay_oneshot(events: list[BookLevelEvent | TradeEvent]) -> int:
+def bench_cython_replay_oneshot(events: list[BookLevelEvent | TradeEvent]) -> int:
     result = run_replay(
         events,
-        book=MarketReplayBook(QueueConfig(placement_ahead_fraction=0.5)),
         strategy=OneShotLimitStrategy(
             order_id=1,
             side=Side.BID,
             price=100,
             qty=len(events),
         ),
+        backend="cython",
+        config=QueueConfig(placement_ahead_fraction=0.5),
     )
-    return len(events) + len(result.fills) + len(result.actions)
+    return len(events) + len(result.responses) + len(result.actions)
 
 
 def bench_python_spread_scan(payload) -> int:
@@ -299,9 +303,9 @@ def bench_cython_typed_loop(payload) -> int:
     return len(batch) + len(out[0])
 
 
-def bench_python_queue_object_steps(payload) -> int:
+def bench_cython_resolved_queue_object_steps(payload) -> int:
     events, actions = payload
-    backend = PythonReplayEngine(QueueConfig(placement_ahead_fraction=0.5))
+    backend = create_replay_engine("cython", QueueConfig(placement_ahead_fraction=0.5))
     fills = 0
     action_index = 0
     for event in events:
@@ -317,7 +321,7 @@ def bench_python_queue_object_steps(payload) -> int:
 
 def bench_cython_queue_object_steps(payload) -> int:
     queue_backend, events, actions = payload
-    backend = queue_backend.CythonReplayEngine(
+    backend = queue_backend.CythonTypedReplayEngine(
         QueueConfig(placement_ahead_fraction=0.5)
     )
     fills = 0
@@ -353,9 +357,9 @@ def bench_cython_queue_batch(payload) -> int:
     return len(market_batch) + len(action_batch) + len(out[0])
 
 
-def bench_python_lifecycle_replay(payload) -> int:
+def bench_cython_resolved_lifecycle_replay(payload) -> int:
     events, actions = payload
-    backend = PythonReplayEngine(QueueConfig(placement_ahead_fraction=0.5))
+    backend = create_replay_engine("cython", QueueConfig(placement_ahead_fraction=0.5))
     fills = 0
     action_index = 0
     for event in events:
@@ -571,19 +575,19 @@ def run_suite(count: int) -> None:
             bench_cython_typed_loop,
         )
     time_case(
-        "python_queue_object",
+        "cython_resolved_queue_object",
         lambda: queue_replay_payload(count),
-        bench_python_queue_object_steps,
+        bench_cython_resolved_queue_object_steps,
     )
     time_case(
-        "python_replay_oneshot",
+        "cython_replay_oneshot",
         lambda: queue_replay_payload(count)[0],
-        bench_python_replay_oneshot,
+        bench_cython_replay_oneshot,
     )
     time_case(
-        "python_lifecycle_replay",
+        "cython_resolved_lifecycle_replay",
         lambda: lifecycle_replay_payload(count),
-        bench_python_lifecycle_replay,
+        bench_cython_resolved_lifecycle_replay,
     )
     queue_backend = cython_queue_backend_module()
     if queue_backend is None:

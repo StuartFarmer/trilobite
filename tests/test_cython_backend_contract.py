@@ -3,17 +3,14 @@ import json
 import unittest
 from pathlib import Path
 
-from trilobite_sim.book import QueueConfig
+from trilobite_sim.config import QueueConfig
 from trilobite_sim.cython_events import (
     SIDE_BID,
     SIDE_ASK,
     market_events_to_cython_batch,
     order_actions_to_cython_batch,
 )
-from trilobite_sim.engine import (
-    PythonReplayEngine,
-    create_replay_engine,
-)
+from trilobite_sim.engine import create_replay_engine
 from trilobite_sim.events import (
     BookAction,
     BookLevelEvent,
@@ -49,13 +46,9 @@ class CythonBackendContractTests(unittest.TestCase):
         self.assertEqual(type(backend).__name__, "CythonTypedReplayEngine")
 
     def test_backend_exposes_replay_engine_contract(self):
-        from trilobite_sim_cython.queue_backend import (
-            CythonReplayEngine,
-            CythonTypedReplayEngine,
-        )
+        from trilobite_sim_cython.queue_backend import CythonTypedReplayEngine
 
-        backend = CythonReplayEngine(QueueConfig())
-        typed_backend = CythonTypedReplayEngine(QueueConfig())
+        backend = CythonTypedReplayEngine(QueueConfig())
 
         self.assertTrue(callable(backend.apply_market_event))
         self.assertTrue(callable(backend.apply_event))
@@ -64,68 +57,37 @@ class CythonBackendContractTests(unittest.TestCase):
         self.assertTrue(callable(backend.best_bid))
         self.assertTrue(callable(backend.best_ask))
         self.assertTrue(callable(backend.view))
-        self.assertTrue(callable(typed_backend.apply_market_event))
-        self.assertTrue(callable(typed_backend.apply_event))
-        self.assertTrue(callable(typed_backend.apply_order_action))
-        self.assertTrue(callable(typed_backend.snapshot))
-        self.assertTrue(callable(typed_backend.best_bid))
-        self.assertTrue(callable(typed_backend.best_ask))
-        self.assertTrue(callable(typed_backend.view))
+        self.assertTrue(callable(backend.snapshot_order))
+        self.assertTrue(callable(backend.snapshot_orders))
 
-    def test_cython_backends_apply_generic_events_like_python_reference(self):
-        from trilobite_sim_cython.queue_backend import (
-            CythonReplayEngine,
-            CythonTypedReplayEngine,
+    def test_cython_backend_applies_generic_events(self):
+        from trilobite_sim_cython.queue_backend import CythonTypedReplayEngine
+
+        backend = CythonTypedReplayEngine(QueueConfig())
+        backend.apply_event(
+            Event(
+                ts_ns=1,
+                type="book_level",
+                payload={"side": "bid", "price": 100, "qty": 10},
+            )
         )
-
-        for backend_factory in (CythonReplayEngine, CythonTypedReplayEngine):
-            with self.subTest(backend=backend_factory.__name__):
-                backend = backend_factory(QueueConfig())
-                backend.apply_event(
-                    Event(
-                        ts_ns=1,
-                        type="book_level",
-                        payload={"side": "bid", "price": 100, "qty": 10},
-                    )
-                )
-                fills = backend.apply_event(
-                    Event(
-                        ts_ns=2,
-                        type="trade",
-                        payload={"taker_side": "ask", "price": 100, "qty": 3},
-                    )
-                )
-                noop_fills = backend.apply_event(Event(ts_ns=3, type="timer"))
-
-                self.assertEqual(fills, [])
-                self.assertEqual(noop_fills, [])
-                self.assertEqual(backend.snapshot(Side.BID, 100), (("market", 7, None),))
-
-    def test_cython_backends_expose_strategy_state_view(self):
-        from trilobite_sim_cython.queue_backend import (
-            CythonReplayEngine,
-            CythonTypedReplayEngine,
+        fills = backend.apply_event(
+            Event(
+                ts_ns=2,
+                type="trade",
+                payload={"taker_side": "ask", "price": 100, "qty": 3},
+            )
         )
+        noop_fills = backend.apply_event(Event(ts_ns=3, type="timer"))
 
-        for backend_factory in (CythonReplayEngine, CythonTypedReplayEngine):
-            with self.subTest(backend=backend_factory.__name__):
-                backend = backend_factory(QueueConfig())
-                backend.apply_market_event(
-                    BookLevelEvent(ts_ns=1, side=Side.BID, price=100, qty=10)
-                )
-                backend.apply_market_event(
-                    BookLevelEvent(ts_ns=2, side=Side.ASK, price=101, qty=12)
-                )
+        self.assertEqual(fills, [])
+        self.assertEqual(noop_fills, [])
+        self.assertEqual(backend.snapshot(Side.BID, 100), (("market", 7, None),))
 
-                view = backend.view()
+    def test_cython_backend_exposes_strategy_state_view(self):
+        from trilobite_sim_cython.queue_backend import CythonTypedReplayEngine
 
-                self.assertEqual(view.best_bid(), 100)
-                self.assertEqual(view.best_ask(), 101)
-                self.assertEqual(view.level_qty(Side.BID, 100), 10)
-                self.assertEqual(view.snapshot_level(Side.ASK, 101), (("market", 12, None),))
-
-    def test_preferred_product_backend_exposes_strategy_state_view(self):
-        backend = create_replay_engine("cython", QueueConfig())
+        backend = CythonTypedReplayEngine(QueueConfig())
         backend.apply_market_event(
             BookLevelEvent(ts_ns=1, side=Side.BID, price=100, qty=10)
         )
@@ -140,24 +102,51 @@ class CythonBackendContractTests(unittest.TestCase):
         self.assertEqual(view.level_qty(Side.BID, 100), 10)
         self.assertEqual(view.snapshot_level(Side.ASK, 101), (("market", 12, None),))
 
-    def test_backend_config_validation_matches_python_reference(self):
-        from trilobite_sim_cython.queue_backend import (
-            CythonReplayEngine,
-            CythonTypedReplayEngine,
+    def test_cython_backend_view_exposes_order_state(self):
+        from trilobite_sim_cython.queue_backend import CythonTypedReplayEngine
+
+        backend = CythonTypedReplayEngine(QueueConfig())
+        backend.apply_market_event(
+            BookLevelEvent(ts_ns=1, side=Side.BID, price=100, qty=10)
+        )
+        backend.apply_order_action(
+            LimitOrderAction(
+                ts_ns=2,
+                order_id=7,
+                side=Side.BID,
+                price=100,
+                qty=3,
+            )
         )
 
-        for backend_factory in (CythonReplayEngine, CythonTypedReplayEngine):
-            with self.subTest(backend=backend_factory.__name__):
-                with self.assertRaises(ValueError):
-                    backend_factory(QueueConfig(placement_ahead_fraction=-0.1))
-                with self.assertRaises(ValueError):
-                    backend_factory(QueueConfig(optimistic_cancel_probability=1.1))
+        view = backend.view()
+
+        self.assertEqual(
+            view.order(7),
+            (7, "bid", 100, 3, 3, 2, "open"),
+        )
+        self.assertEqual(
+            view.open_orders(),
+            ((7, "bid", 100, 3, 3, 2, "open"),),
+        )
+
+        backend.apply_order_action(CancelOrderAction(ts_ns=3, order_id=7))
+        self.assertEqual(
+            view.order(7),
+            (7, "bid", 100, 3, 3, 2, "cancelled"),
+        )
+        self.assertEqual(view.open_orders(), ())
+
+    def test_backend_config_validation_matches_python_reference(self):
+        from trilobite_sim_cython.queue_backend import CythonTypedReplayEngine
+
+        with self.assertRaises(ValueError):
+            CythonTypedReplayEngine(QueueConfig(placement_ahead_fraction=-0.1))
+        with self.assertRaises(ValueError):
+            CythonTypedReplayEngine(QueueConfig(optimistic_cancel_probability=1.1))
 
     def test_backend_edge_paths_match_python_reference(self):
-        from trilobite_sim_cython.queue_backend import (
-            CythonReplayEngine,
-            CythonTypedReplayEngine,
-        )
+        from trilobite_sim_cython.queue_backend import CythonTypedReplayEngine
 
         events = [
             BookLevelEvent(ts_ns=1, side=Side.BID, price=100, qty=0),
@@ -177,59 +166,52 @@ class CythonBackendContractTests(unittest.TestCase):
             ),
         ]
 
-        for backend_factory in (CythonReplayEngine, CythonTypedReplayEngine):
-            with self.subTest(backend=backend_factory.__name__):
-                python_backend = PythonReplayEngine()
-                cython_backend = backend_factory(QueueConfig())
-                python_fills = []
-                cython_fills = []
-                for event in events:
-                    python_fills.extend(python_backend.apply_market_event(event))
-                    cython_fills.extend(cython_backend.apply_market_event(event))
-                for action in actions:
-                    python_fills.extend(python_backend.apply_order_action(action))
-                    cython_fills.extend(cython_backend.apply_order_action(action))
+        python_backend = create_replay_engine("cython")
+        cython_backend = CythonTypedReplayEngine(QueueConfig())
+        python_fills = []
+        cython_fills = []
+        for event in events:
+            python_fills.extend(python_backend.apply_market_event(event))
+            cython_fills.extend(cython_backend.apply_market_event(event))
+        for action in actions:
+            python_fills.extend(python_backend.apply_order_action(action))
+            cython_fills.extend(cython_backend.apply_order_action(action))
 
-                self.assertEqual(
-                    [normalize_fill(fill) for fill in cython_fills],
-                    [normalize_fill(fill) for fill in python_fills],
-                )
-                self.assertEqual(cython_backend.snapshot(Side.BID, 100), ())
-                self.assertEqual(cython_backend.snapshot(Side.BID, 101), ())
+        self.assertEqual(
+            [normalize_fill(fill) for fill in cython_fills],
+            [normalize_fill(fill) for fill in python_fills],
+        )
+        self.assertEqual(cython_backend.snapshot(Side.BID, 100), ())
+        self.assertEqual(cython_backend.snapshot(Side.BID, 101), ())
 
     def test_backend_rejects_unsupported_inputs(self):
-        from trilobite_sim_cython.queue_backend import (
-            CythonReplayEngine,
-            CythonTypedReplayEngine,
-        )
+        from trilobite_sim_cython.queue_backend import CythonTypedReplayEngine
 
-        for backend_factory in (CythonReplayEngine, CythonTypedReplayEngine):
-            with self.subTest(backend=backend_factory.__name__):
-                backend = backend_factory(QueueConfig())
-                with self.assertRaises(TypeError):
-                    backend.apply_market_event(object())
-                with self.assertRaises(NotImplementedError):
-                    backend.apply_order_action(object())
+        backend = CythonTypedReplayEngine(QueueConfig())
+        with self.assertRaises(TypeError):
+            backend.apply_market_event(object())
+        with self.assertRaises(NotImplementedError):
+            backend.apply_order_action(object())
 
     def test_supported_fixtures_are_advertised(self):
-        from trilobite_sim_cython.queue_backend import CythonReplayEngine
+        from trilobite_sim_cython.queue_backend import CythonTypedReplayEngine
 
-        supported = set(CythonReplayEngine.supported_fixture_names())
+        supported = set(CythonTypedReplayEngine.supported_fixture_names())
 
         self.assertIn("pure_market_trade", supported)
         self.assertIn("promotion_maker_fill", supported)
         self.assertIn("reduction_then_fill", supported)
 
     def test_golden_replay_fixtures(self):
-        from trilobite_sim_cython.queue_backend import CythonReplayEngine
+        from trilobite_sim_cython.queue_backend import CythonTypedReplayEngine
 
-        supported = set(CythonReplayEngine.supported_fixture_names())
+        supported = set(CythonTypedReplayEngine.supported_fixture_names())
         for fixture_path in sorted(FIXTURE_DIR.glob("*.json")):
             fixture = json.loads(fixture_path.read_text())
             if fixture["name"] not in supported:
                 continue
             with self.subTest(fixture=fixture_path.name):
-                fills, backend = run_fixture(CythonReplayEngine, fixture)
+                fills, backend = run_fixture(CythonTypedReplayEngine, fixture)
 
                 self.assertEqual(fills, fixture["expected_fills"])
                 for expected_snapshot in fixture["expected_snapshots"]:
@@ -346,10 +328,10 @@ class CythonBackendContractTests(unittest.TestCase):
         )
 
     def test_batch_runner_matches_python_reference_for_golden_fixtures(self):
-        from trilobite_sim_cython.queue_backend import CythonReplayEngine
+        from trilobite_sim_cython.queue_backend import CythonTypedReplayEngine
         from trilobite_sim_cython.queue_backend import run_queue_replay_batches
 
-        supported = set(CythonReplayEngine.supported_fixture_names())
+        supported = set(CythonTypedReplayEngine.supported_fixture_names())
         for fixture_path in sorted(FIXTURE_DIR.glob("*.json")):
             fixture = json.loads(fixture_path.read_text())
             if fixture["name"] not in supported:
@@ -383,7 +365,7 @@ class CythonBackendContractTests(unittest.TestCase):
                 )
 
     def test_market_order_object_path_matches_python_reference(self):
-        from trilobite_sim_cython.queue_backend import CythonReplayEngine
+        from trilobite_sim_cython.queue_backend import CythonTypedReplayEngine
 
         config = QueueConfig()
         market_events = [
@@ -394,8 +376,8 @@ class CythonBackendContractTests(unittest.TestCase):
             MarketOrderAction(ts_ns=3, order_id=50, side=Side.BID, qty=9)
         ]
 
-        python_backend = PythonReplayEngine(config)
-        cython_backend = CythonReplayEngine(config)
+        python_backend = create_replay_engine("cython", config)
+        cython_backend = CythonTypedReplayEngine(config)
         python_fills = []
         cython_fills = []
         for event in market_events:
@@ -458,9 +440,9 @@ class CythonBackendContractTests(unittest.TestCase):
         )
 
     def test_market_order_partial_and_empty_book_behavior(self):
-        from trilobite_sim_cython.queue_backend import CythonReplayEngine
+        from trilobite_sim_cython.queue_backend import CythonTypedReplayEngine
 
-        backend = CythonReplayEngine(QueueConfig())
+        backend = CythonTypedReplayEngine(QueueConfig())
         backend.apply_market_event(
             BookLevelEvent(ts_ns=1, side=Side.BID, price=100, qty=3)
         )
@@ -488,7 +470,7 @@ class CythonBackendContractTests(unittest.TestCase):
         self.assertEqual(empty, [])
 
     def test_lifecycle_object_path_matches_python_reference(self):
-        from trilobite_sim_cython.queue_backend import CythonReplayEngine
+        from trilobite_sim_cython.queue_backend import CythonTypedReplayEngine
 
         config = QueueConfig(placement_ahead_fraction=0.5)
         market_events = [
@@ -508,8 +490,8 @@ class CythonBackendContractTests(unittest.TestCase):
             CancelOrderAction(ts_ns=6, order_id=1),
         ]
 
-        python_backend = PythonReplayEngine(config)
-        cython_backend = CythonReplayEngine(config)
+        python_backend = create_replay_engine("cython", config)
+        cython_backend = CythonTypedReplayEngine(config)
         for event in market_events:
             python_backend.apply_market_event(event)
             cython_backend.apply_market_event(event)
@@ -593,7 +575,7 @@ class CythonBackendContractTests(unittest.TestCase):
             ),
         ]
 
-        python_backend = PythonReplayEngine(config)
+        python_backend = create_replay_engine("cython", config)
         typed_backend = CythonTypedReplayEngine(config)
         python_fills = []
         typed_fills = []
@@ -745,7 +727,7 @@ def normalize_fill(fill):
 
 
 def reference_fill_rows(config, market_events, order_actions):
-    backend = PythonReplayEngine(config)
+    backend = create_replay_engine("cython", config)
     fills = []
     action_index = 0
     for event in market_events:

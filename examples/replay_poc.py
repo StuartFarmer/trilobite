@@ -7,21 +7,25 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
-if str(SRC) not in sys.path:
-    sys.path.insert(0, str(SRC))
+CYTHON = ROOT / "cython"
+for path in (SRC, CYTHON):
+    if str(path) not in sys.path:
+        sys.path.insert(0, str(path))
 
-from trilobite_sim.book import MarketReplayBook, QueueConfig
+from trilobite_sim.config import QueueConfig
+from trilobite_sim.engine import create_replay_engine
 from trilobite_sim.events import BookLevelEvent, Side, TradeEvent
 from trilobite_sim.replay import run_replay
 from trilobite_sim.strategy import OneShotLimitStrategy
 
 
 def main() -> None:
-    book = MarketReplayBook(
+    engine = create_replay_engine(
+        "cython",
         QueueConfig(
             placement_ahead_fraction=0.5,
             optimistic_cancel_probability=0.0,
-        )
+        ),
     )
     strategy = OneShotLimitStrategy(
         order_id=1,
@@ -34,7 +38,7 @@ def main() -> None:
         BookLevelEvent(ts_ns=1, side=Side.BID, price=100, qty=10),
         TradeEvent(ts_ns=2, taker_side=Side.ASK, price=100, qty=7),
     ]
-    result = run_replay(events, book=book, strategy=strategy)
+    result = run_replay(events, engine=engine, strategy=strategy)
 
     print("actions")
     for action in result.actions:
@@ -50,7 +54,7 @@ def main() -> None:
         )
 
     print("final_bid_queue")
-    for owner, qty, order_id in book.snapshot(Side.BID, 100):
+    for owner, qty, order_id in engine.snapshot(Side.BID, 100):
         print(f"{owner} qty={qty} order_id={order_id}")
 
 

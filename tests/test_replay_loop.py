@@ -1,6 +1,7 @@
 import unittest
 
-from trilobite_sim.book import MarketReplayBook, QueueConfig
+from trilobite_sim.config import QueueConfig
+from trilobite_sim.engine import create_replay_engine
 from trilobite_sim.events import (
     BookLevelEvent,
     CancelOrderAction,
@@ -17,7 +18,10 @@ from trilobite_sim.strategy import NoopStrategy, OneShotLimitStrategy
 
 class ReplayLoopTests(unittest.TestCase):
     def test_replay_processes_market_then_strategy(self):
-        book = MarketReplayBook(QueueConfig(placement_ahead_fraction=1.0))
+        engine = create_replay_engine(
+            "cython",
+            QueueConfig(placement_ahead_fraction=1.0),
+        )
         strategy = OneShotLimitStrategy(
             order_id=1,
             side=Side.BID,
@@ -27,15 +31,15 @@ class ReplayLoopTests(unittest.TestCase):
 
         result = run_replay(
             [BookLevelEvent(ts_ns=1, side=Side.BID, price=100, qty=10)],
-            book=book,
             strategy=strategy,
+            engine=engine,
         )
 
         self.assertEqual(len(result.actions), 1)
         self.assertEqual(result.actions[0].payload["order_id"], 1)
         self.assertEqual(result.responses[0].type, "ack")
         self.assertEqual(
-            book.snapshot(Side.BID, 100),
+            engine.snapshot(Side.BID, 100),
             (
                 ("market", 10, None),
                 ("us", 3, 1),
@@ -43,7 +47,10 @@ class ReplayLoopTests(unittest.TestCase):
         )
 
     def test_resting_strategy_order_fills_later(self):
-        book = MarketReplayBook(QueueConfig(placement_ahead_fraction=0.5))
+        engine = create_replay_engine(
+            "cython",
+            QueueConfig(placement_ahead_fraction=0.5),
+        )
         strategy = OneShotLimitStrategy(
             order_id=1,
             side=Side.BID,
@@ -56,8 +63,8 @@ class ReplayLoopTests(unittest.TestCase):
                 BookLevelEvent(ts_ns=1, side=Side.BID, price=100, qty=10),
                 TradeEvent(ts_ns=2, taker_side=Side.ASK, price=100, qty=7),
             ],
-            book=book,
             strategy=strategy,
+            engine=engine,
         )
 
         self.assertEqual(
@@ -65,7 +72,7 @@ class ReplayLoopTests(unittest.TestCase):
             [(1, 2)],
         )
         self.assertEqual(
-            book.snapshot(Side.BID, 100),
+            engine.snapshot(Side.BID, 100),
             (
                 ("us", 1, 1),
                 ("market", 5, None),
@@ -78,8 +85,8 @@ class ReplayLoopTests(unittest.TestCase):
                 BookLevelEvent(ts_ns=1, side=Side.BID, price=100, qty=10),
                 TradeEvent(ts_ns=2, taker_side=Side.ASK, price=100, qty=7),
             ],
-            book=MarketReplayBook(),
             strategy=NoopStrategy(),
+            backend="cython",
         )
 
         self.assertEqual(result.actions, ())
@@ -112,7 +119,10 @@ class ReplayLoopTests(unittest.TestCase):
                     )
                 return CancelOrderAction(ts_ns=event.ts_ns, order_id=1)
 
-        book = MarketReplayBook(QueueConfig(placement_ahead_fraction=1.0))
+        engine = create_replay_engine(
+            "cython",
+            QueueConfig(placement_ahead_fraction=1.0),
+        )
         result = run_replay(
             [
                 BookLevelEvent(ts_ns=1, side=Side.BID, price=100, qty=10),
@@ -120,16 +130,16 @@ class ReplayLoopTests(unittest.TestCase):
                 BookLevelEvent(ts_ns=3, side=Side.BID, price=99, qty=10),
                 BookLevelEvent(ts_ns=4, side=Side.BID, price=99, qty=10),
             ],
-            book=book,
             strategy=LifecycleStrategy(),
+            engine=engine,
         )
 
         self.assertEqual(
             [action.type for action in result.actions],
             ["new_limit", "reduce", "replace", "cancel"],
         )
-        self.assertEqual(book.snapshot(Side.BID, 100), (("market", 10, None),))
-        self.assertEqual(book.snapshot(Side.BID, 99), (("market", 10, None),))
+        self.assertEqual(engine.snapshot(Side.BID, 100), (("market", 10, None),))
+        self.assertEqual(engine.snapshot(Side.BID, 99), (("market", 10, None),))
 
     def test_replay_applies_market_order_strategy_action(self):
         class MarketOrderStrategy:
@@ -143,8 +153,8 @@ class ReplayLoopTests(unittest.TestCase):
 
         result = run_replay(
             [BookLevelEvent(ts_ns=1, side=Side.ASK, price=101, qty=3)],
-            book=MarketReplayBook(),
             strategy=MarketOrderStrategy(),
+            backend="cython",
         )
 
         self.assertEqual(
@@ -165,8 +175,26 @@ class ReplayLoopTests(unittest.TestCase):
         with self.assertRaises(TypeError):
             run_replay(
                 [object()],  # type: ignore[list-item]
-                book=MarketReplayBook(),
                 strategy=NoopStrategy(),
+                backend="cython",
+            )
+
+    def test_replay_rejects_engine_with_backend_or_config(self):
+        engine = create_replay_engine("cython")
+
+        with self.assertRaises(ValueError):
+            run_replay(
+                [],
+                strategy=NoopStrategy(),
+                engine=engine,
+                backend="cython",
+            )
+        with self.assertRaises(ValueError):
+            run_replay(
+                [],
+                strategy=NoopStrategy(),
+                engine=engine,
+                config=QueueConfig(),
             )
 
     def test_replay_rejects_unsupported_order_action(self):
@@ -177,8 +205,8 @@ class ReplayLoopTests(unittest.TestCase):
         with self.assertRaises(NotImplementedError):
             run_replay(
                 [BookLevelEvent(ts_ns=1, side=Side.BID, price=100, qty=10)],
-                book=MarketReplayBook(),
                 strategy=BadStrategy(),
+                backend="cython",
             )
 
 

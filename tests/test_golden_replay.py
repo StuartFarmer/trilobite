@@ -2,7 +2,8 @@ import json
 import unittest
 from pathlib import Path
 
-from trilobite_sim.book import MarketReplayBook, QueueConfig
+from trilobite_sim.config import QueueConfig
+from trilobite_sim.engine import create_replay_engine
 from trilobite_sim.events import (
     BookAction,
     BookLevelEvent,
@@ -40,27 +41,28 @@ class GoldenReplayTests(unittest.TestCase):
 
 def run_fixture(fixture):
     config = fixture.get("config", {})
-    book = MarketReplayBook(
+    engine = create_replay_engine(
+        "cython",
         QueueConfig(
             placement_ahead_fraction=config.get("placement_ahead_fraction", 1.0),
             optimistic_cancel_probability=config.get(
                 "optimistic_cancel_probability",
                 0.0,
             ),
-        )
+        ),
     )
     fills = []
     for step in fixture["steps"]:
         kind = step["kind"]
         if kind == "book":
-            book.apply_book_event(parse_book_event(step))
+            engine.apply_market_event(parse_book_event(step))
         elif kind == "trade":
-            fills.extend(book.apply_trade_event(parse_trade_event(step)))
+            fills.extend(engine.apply_market_event(parse_trade_event(step)))
         elif kind == "limit":
-            book.apply_limit_order(parse_limit_action(step))
+            engine.apply_order_action(parse_limit_action(step))
         else:
             raise ValueError(f"unsupported step kind: {kind!r}")
-    return fills, book
+    return fills, engine
 
 
 def parse_book_event(step):

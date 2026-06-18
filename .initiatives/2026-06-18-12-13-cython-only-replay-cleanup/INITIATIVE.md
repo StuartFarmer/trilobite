@@ -1,5 +1,7 @@
 # Initiative: Cython-Only Replay Cleanup
 
+**Status**: DONE
+
 ## Stack
 - Language: Python with Cython extension modules.
 - Package manager: `uv` is used by repo scripts and validation commands.
@@ -73,5 +75,8 @@ The largest risks are hidden notebook/example dependencies on `run_replay`,
 behavioral drift while removing Python-oracle tests, and accidental loss of
 coverage for edge cases that were only asserted against `MarketReplayBook`.
 
-## Next Step
-Run planning for this initiative.
+## Outcome
+Completed. The product replay path resolves to typed Cython, the legacy
+`CythonReplayEngine` surface is removed, `run_replay` is backend-first, product
+examples/notebooks/docs/benchmarks use Cython, and full pytest plus 100%
+coverage validation pass after a Cython rebuild.

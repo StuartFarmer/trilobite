@@ -1,5 +1,7 @@
 # Plan: Cython-Only Replay Cleanup
 
+**Status**: DONE
+
 **Stack**:
 Python package with Cython extension modules, pytest, uv-driven build/test
 commands, notebooks/examples as user-facing artifacts.
@@ -12,6 +14,7 @@ commands, notebooks/examples as user-facing artifacts.
   artifact surface, D6 deletion-readiness guardrail.
 - Waves: 4.
 - Tickets: 13.
+- Completed: 4 waves, 13 tickets.
 
 ## Execution Order
 1. W1 Config And Backend Resolver
@@ -45,5 +48,5 @@ commands, notebooks/examples as user-facing artifacts.
 - `INITIATIVE.md`
 - `REPORT.md`
 - `deliverables/DELIVERABLES.md`
-- `waves/todo/`
-- `tasks/todo/`
+- `waves/done/`
+- `tasks/done/`
