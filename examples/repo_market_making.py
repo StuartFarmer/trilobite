@@ -14,7 +14,7 @@ if str(SRC) not in sys.path:
 
 from trilobite_sim.adapters import iter_order_book_file, iter_trade_file
 from trilobite_sim.book import QueueConfig
-from trilobite_sim.engine import PythonReplayEngine
+from trilobite_sim.engine import ReplayEngineBackend, create_replay_engine
 from trilobite_sim.events import (
     BookLevelEvent,
     Event,
@@ -34,7 +34,7 @@ SYMBOL = "BTCUSDT"
 @dataclass(frozen=True, slots=True)
 class MarketMakingRun:
     strategy: "TradeFollowingMarketMaker"
-    engine: PythonReplayEngine
+    engine: ReplayEngineBackend
     output: SimulationOutput
 
 
@@ -167,11 +167,12 @@ def run_repo_market_making_simulation(
         quote_qty=quote_qty,
         max_orders=max_orders,
     )
-    engine = PythonReplayEngine(
+    engine = create_replay_engine(
+        "auto",
         QueueConfig(
             placement_ahead_fraction=placement_ahead_fraction,
             optimistic_cancel_probability=0.0,
-        )
+        ),
     )
     output = run_strategy_loop(events, strategy=strategy, engine=engine)
     return MarketMakingRun(

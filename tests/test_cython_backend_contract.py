@@ -1,4 +1,4 @@
-import importlib
+import importlib.util
 import json
 import unittest
 from pathlib import Path
@@ -10,11 +10,15 @@ from trilobite_sim.cython_events import (
     market_events_to_cython_batch,
     order_actions_to_cython_batch,
 )
-from trilobite_sim.engine import PythonReplayEngine
+from trilobite_sim.engine import (
+    PythonReplayEngine,
+    create_replay_engine,
+)
 from trilobite_sim.events import (
     BookAction,
     BookLevelEvent,
     CancelOrderAction,
+    Event,
     LimitOrderAction,
     MarketOrderAction,
     ReduceOrderAction,
@@ -39,6 +43,11 @@ except ModuleNotFoundError:
     "Cython queue backend extension is not built",
 )
 class CythonBackendContractTests(unittest.TestCase):
+    def test_preferred_product_backend_is_typed_cython(self):
+        backend = create_replay_engine("cython", QueueConfig())
+
+        self.assertEqual(type(backend).__name__, "CythonTypedReplayEngine")
+
     def test_backend_exposes_replay_engine_contract(self):
         from trilobite_sim_cython.queue_backend import (
             CythonReplayEngine,
@@ -49,11 +58,87 @@ class CythonBackendContractTests(unittest.TestCase):
         typed_backend = CythonTypedReplayEngine(QueueConfig())
 
         self.assertTrue(callable(backend.apply_market_event))
+        self.assertTrue(callable(backend.apply_event))
         self.assertTrue(callable(backend.apply_order_action))
         self.assertTrue(callable(backend.snapshot))
+        self.assertTrue(callable(backend.best_bid))
+        self.assertTrue(callable(backend.best_ask))
+        self.assertTrue(callable(backend.view))
         self.assertTrue(callable(typed_backend.apply_market_event))
+        self.assertTrue(callable(typed_backend.apply_event))
         self.assertTrue(callable(typed_backend.apply_order_action))
         self.assertTrue(callable(typed_backend.snapshot))
+        self.assertTrue(callable(typed_backend.best_bid))
+        self.assertTrue(callable(typed_backend.best_ask))
+        self.assertTrue(callable(typed_backend.view))
+
+    def test_cython_backends_apply_generic_events_like_python_reference(self):
+        from trilobite_sim_cython.queue_backend import (
+            CythonReplayEngine,
+            CythonTypedReplayEngine,
+        )
+
+        for backend_factory in (CythonReplayEngine, CythonTypedReplayEngine):
+            with self.subTest(backend=backend_factory.__name__):
+                backend = backend_factory(QueueConfig())
+                backend.apply_event(
+                    Event(
+                        ts_ns=1,
+                        type="book_level",
+                        payload={"side": "bid", "price": 100, "qty": 10},
+                    )
+                )
+                fills = backend.apply_event(
+                    Event(
+                        ts_ns=2,
+                        type="trade",
+                        payload={"taker_side": "ask", "price": 100, "qty": 3},
+                    )
+                )
+                noop_fills = backend.apply_event(Event(ts_ns=3, type="timer"))
+
+                self.assertEqual(fills, [])
+                self.assertEqual(noop_fills, [])
+                self.assertEqual(backend.snapshot(Side.BID, 100), (("market", 7, None),))
+
+    def test_cython_backends_expose_strategy_state_view(self):
+        from trilobite_sim_cython.queue_backend import (
+            CythonReplayEngine,
+            CythonTypedReplayEngine,
+        )
+
+        for backend_factory in (CythonReplayEngine, CythonTypedReplayEngine):
+            with self.subTest(backend=backend_factory.__name__):
+                backend = backend_factory(QueueConfig())
+                backend.apply_market_event(
+                    BookLevelEvent(ts_ns=1, side=Side.BID, price=100, qty=10)
+                )
+                backend.apply_market_event(
+                    BookLevelEvent(ts_ns=2, side=Side.ASK, price=101, qty=12)
+                )
+
+                view = backend.view()
+
+                self.assertEqual(view.best_bid(), 100)
+                self.assertEqual(view.best_ask(), 101)
+                self.assertEqual(view.level_qty(Side.BID, 100), 10)
+                self.assertEqual(view.snapshot_level(Side.ASK, 101), (("market", 12, None),))
+
+    def test_preferred_product_backend_exposes_strategy_state_view(self):
+        backend = create_replay_engine("cython", QueueConfig())
+        backend.apply_market_event(
+            BookLevelEvent(ts_ns=1, side=Side.BID, price=100, qty=10)
+        )
+        backend.apply_market_event(
+            BookLevelEvent(ts_ns=2, side=Side.ASK, price=101, qty=12)
+        )
+
+        view = backend.view()
+
+        self.assertEqual(view.best_bid(), 100)
+        self.assertEqual(view.best_ask(), 101)
+        self.assertEqual(view.level_qty(Side.BID, 100), 10)
+        self.assertEqual(view.snapshot_level(Side.ASK, 101), (("market", 12, None),))
 
     def test_backend_config_validation_matches_python_reference(self):
         from trilobite_sim_cython.queue_backend import (

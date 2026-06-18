@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from trilobite_sim.engine import PythonReplayEngine
+from trilobite_sim.engine import create_replay_engine
 from trilobite_sim.events import Event, LimitOrderAction, Side
 from trilobite_sim.replay import run_strategy_loop
 
@@ -42,7 +42,7 @@ class JoinBestBid:
 
 
 def run_example():
-    engine = PythonReplayEngine()
+    engine = create_replay_engine("auto")
     result = run_strategy_loop(
         [
             Event(

@@ -28,8 +28,8 @@ scripts, and Jupyter notebooks.
 Focused validation during implementation:
 
 ```bash
-UV_CACHE_DIR=.uv-cache uv run pytest tests/test_strategy_loop.py tests/test_engine_backend_contract.py -q
-UV_CACHE_DIR=.uv-cache uv run pytest tests/test_cython_backend_contract.py tests/test_lifecycle_replay_fixtures.py -q
+UV_CACHE_DIR=.uv-cache uv run --python 3.14 --with pytest pytest tests/test_strategy_loop.py tests/test_engine_backend_contract.py -q
+UV_CACHE_DIR=.uv-cache uv run --python 3.14 --with pytest pytest tests/test_cython_backend_contract.py tests/test_lifecycle_replay_fixtures.py -q
 ```
 
 Final validation:

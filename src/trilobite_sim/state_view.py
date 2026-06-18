@@ -41,6 +41,52 @@ class MarketStateView(Protocol):
         """Return realized PnL."""
 
 
+class ReplayStateBackend(Protocol):
+    """Minimal backend surface needed to expose a strategy state view."""
+
+    def best_bid(self) -> int | None:
+        """Return current best bid price."""
+
+    def best_ask(self) -> int | None:
+        """Return current best ask price."""
+
+    def snapshot(self, side: Side, price: int) -> Snapshot:
+        """Return normalized chunks at a price level."""
+
+
+@dataclass(frozen=True, slots=True)
+class EngineStateView:
+    """Read-only view over any replay backend with a snapshot contract."""
+
+    _engine: ReplayStateBackend
+
+    def best_bid(self) -> int | None:
+        return self._engine.best_bid()
+
+    def best_ask(self) -> int | None:
+        return self._engine.best_ask()
+
+    def level_qty(self, side: Side | str, price: int) -> int:
+        return sum(chunk[1] for chunk in self.snapshot_level(side, price))
+
+    def snapshot_level(self, side: Side | str, price: int) -> Snapshot:
+        return self._engine.snapshot(_coerce_side(side), price)
+
+    def order(self, order_id: int) -> object | None:
+        if order_id <= 0:
+            raise ValueError("order_id must be positive")
+        return None
+
+    def open_orders(self) -> tuple[object, ...]:
+        return ()
+
+    def position(self) -> int:
+        return 0
+
+    def realized_pnl(self) -> int:
+        return 0
+
+
 @dataclass(frozen=True, slots=True)
 class BookStateView:
     """Read-only view over `MarketReplayBook` for strategy callbacks."""
@@ -80,4 +126,3 @@ def _coerce_side(side: Side | str) -> Side:
     if side is Side.ASK or side == "ask":
         return Side.ASK
     raise ValueError(f"unsupported side: {side!r}")
-

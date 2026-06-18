@@ -2,7 +2,7 @@ import unittest
 
 from trilobite_sim.book import MarketReplayBook, QueueConfig
 from trilobite_sim.events import BookLevelEvent, LimitOrderAction, Side
-from trilobite_sim.state_view import BookStateView, MarketStateView
+from trilobite_sim.state_view import BookStateView, EngineStateView, MarketStateView
 
 
 class StateViewTests(unittest.TestCase):
@@ -64,6 +64,33 @@ class StateViewTests(unittest.TestCase):
             view.snapshot_level("bad", 100)
         with self.assertRaises(ValueError):
             view.order(0)
+
+    def test_engine_state_view_defaults_and_validation(self):
+        view = EngineStateView(FakeReplayBackend())
+
+        self.assertEqual(view.best_bid(), 100)
+        self.assertEqual(view.best_ask(), 101)
+        self.assertEqual(view.level_qty("bid", 100), 3)
+        self.assertEqual(view.snapshot_level(Side.BID, 100), (("market", 3, None),))
+        self.assertIsNone(view.order(1))
+        self.assertEqual(view.open_orders(), ())
+        self.assertEqual(view.position(), 0)
+        self.assertEqual(view.realized_pnl(), 0)
+        with self.assertRaises(ValueError):
+            view.order(0)
+
+
+class FakeReplayBackend:
+    def best_bid(self):
+        return 100
+
+    def best_ask(self):
+        return 101
+
+    def snapshot(self, side, price):
+        if side is Side.BID and price == 100:
+            return (("market", 3, None),)
+        return ()
 
 
 if __name__ == "__main__":

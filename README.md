@@ -2,6 +2,37 @@
 
 Can he make a fast HFT backtester?
 
+## Replay Backend Policy
+
+The product replay path is Cython-first:
+
+```python
+from trilobite_sim.book import QueueConfig
+from trilobite_sim.replay import run_strategy_loop
+
+output = run_strategy_loop(
+    market_events,
+    strategy=strategy,
+    backend="auto",
+    config=QueueConfig(placement_ahead_fraction=0.5),
+)
+```
+
+Backend modes:
+
+- `backend="auto"`: use the typed Cython replay backend when it is built, then
+  fall back to the Python reference backend if Cython is unavailable.
+- `backend="cython"`: require the typed Cython replay backend and raise if it is
+  unavailable.
+- `backend="python"`: use the Python reference backend explicitly for debugging
+  and parity work.
+- `engine=<backend instance>`: inject a constructed backend for tests or
+  advanced control.
+
+`run_replay(..., book=MarketReplayBook(...))` remains a low-level Python
+reference path. New product examples should use `run_strategy_loop` with
+backend selection.
+
 ## Simulation Output Contract
 
 Replay inputs and run outputs are deliberately separate:

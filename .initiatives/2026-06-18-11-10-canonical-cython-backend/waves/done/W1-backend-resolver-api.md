@@ -1,6 +1,6 @@
 # W1: Backend Resolver API
 
-**Status**: TODO
+**Status**: DONE
 **Entry**:
 Analysis and planning artifacts exist.
 **Exit**:
@@ -18,7 +18,12 @@ D1
 - S1.3-strategy-loop-api-migration.md
 
 ## Exit Criteria
-- [ ] Backend selection names and failure behavior are explicit.
-- [ ] `run_strategy_loop` no longer constructs Python directly as its default
+- [x] Backend selection names and failure behavior are explicit.
+- [x] `run_strategy_loop` no longer constructs Python directly as its default
   policy.
-- [ ] Existing injected-engine behavior remains supported.
+- [x] Existing injected-engine behavior remains supported.
+
+## Validation
+
+- `UV_CACHE_DIR=.uv-cache uv run pytest tests/test_strategy_loop.py tests/test_engine_backend_contract.py -q`
+  passed: 33 tests.

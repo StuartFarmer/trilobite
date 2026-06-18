@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import Iterable, Sequence
 
-from trilobite_sim.book import MarketReplayBook
-from trilobite_sim.engine import PythonReplayEngine
+from trilobite_sim.book import MarketReplayBook, QueueConfig
+from trilobite_sim.engine import BackendSpec, PythonReplayEngine, create_replay_engine
 from trilobite_sim.events import (
     BookLevelEvent,
     CancelOrderAction,
@@ -66,19 +66,25 @@ def run_strategy_loop(
     *,
     strategy: Strategy,
     engine: PythonReplayEngine | None = None,
+    backend: BackendSpec = "auto",
+    config: QueueConfig | None = None,
 ) -> SimulationOutput:
     """Process generic events through a strategy-owned-context loop."""
 
-    backend = engine or PythonReplayEngine()
+    if engine is not None and (backend != "auto" or config is not None):
+        raise ValueError("pass either engine= or backend=/config=, not both")
+    replay_backend = (
+        engine if engine is not None else create_replay_engine(backend, config)
+    )
     builder = _SimulationOutputBuilder()
-    strategy.on_start(backend.view())
+    strategy.on_start(replay_backend.view())
     for trigger, event in enumerate(events):
-        builder.extend_fills(backend.apply_event(event))
-        for action in normalize_actions(strategy.on_event(event, backend.view())):
-            fills = backend.apply_order_action(action)
+        builder.extend_fills(replay_backend.apply_event(event))
+        for action in normalize_actions(strategy.on_event(event, replay_backend.view())):
+            fills = replay_backend.apply_order_action(action)
             builder.append_accepted_action(trigger=trigger, action=action)
             builder.extend_fills(fills)
-    strategy.on_stop(backend.view())
+    strategy.on_stop(replay_backend.view())
     return builder.build()
 
 

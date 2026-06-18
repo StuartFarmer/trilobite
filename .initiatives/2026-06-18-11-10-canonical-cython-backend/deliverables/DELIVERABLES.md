@@ -6,12 +6,12 @@
 Cython-first `auto` resolution while preserving explicit Python and injected
 engine usage.
 **Demo**:
-`UV_CACHE_DIR=.uv-cache uv run pytest tests/test_strategy_loop.py tests/test_engine_backend_contract.py -q`
+`UV_CACHE_DIR=.uv-cache uv run --python 3.14 --with pytest pytest tests/test_strategy_loop.py tests/test_engine_backend_contract.py -q`
 **Acceptance Checks**:
-- [ ] `backend="auto"` prefers `CythonTypedReplayEngine` when importable.
-- [ ] `backend="auto"` falls back to `PythonReplayEngine` when Cython is absent.
-- [ ] `backend="cython"` fails loudly when Cython is absent.
-- [ ] `backend="python"` and injected engine instances remain supported.
+- [x] `backend="auto"` prefers `CythonTypedReplayEngine` when importable.
+- [x] `backend="auto"` falls back to `PythonReplayEngine` when Cython is absent.
+- [x] `backend="cython"` fails loudly when Cython is absent.
+- [x] `backend="python"` and injected engine instances remain supported.
 **Dependencies**:
 None.
 **Notes**:
@@ -23,12 +23,12 @@ Tests encode the product policy: typed Cython is preferred, Python is reference
 fallback, and object Cython remains parity/compatibility coverage rather than
 the default.
 **Demo**:
-`UV_CACHE_DIR=.uv-cache uv run pytest tests/test_cython_backend_contract.py tests/test_lifecycle_replay_fixtures.py -q`
+`UV_CACHE_DIR=.uv-cache uv run --python 3.14 --with pytest pytest tests/test_cython_backend_contract.py tests/test_lifecycle_replay_fixtures.py -q`
 **Acceptance Checks**:
-- [ ] Resolver tests do not depend on whether local Cython is built.
-- [ ] Existing Cython parity coverage still runs when extension modules are
+- [x] Resolver tests do not depend on whether local Cython is built.
+- [x] Existing Cython parity coverage still runs when extension modules are
   available.
-- [ ] Strategy-loop output tests cover the canonical backend resolver path.
+- [x] Strategy-loop output tests cover the canonical backend resolver path.
 **Dependencies**:
 D1.
 **Notes**:
@@ -43,13 +43,13 @@ Python/Cython manual paths.
 Execute updated notebook code paths with the repository's existing notebook test
 or a direct notebook execution command if no runner exists.
 **Acceptance Checks**:
-- [ ] `notebooks/08_lean_simulation_outputs.ipynb` uses canonical backend
+- [x] `notebooks/08_lean_simulation_outputs.ipynb` uses canonical backend
   selection.
-- [ ] `notebooks/07_strategy_loop_market_maker.ipynb` presents the canonical
+- [x] `notebooks/07_strategy_loop_market_maker.ipynb` presents the canonical
   product path if it runs strategy loops.
-- [ ] `notebooks/04_replay_loop_and_backend_paths.ipynb` is either reframed as
+- [x] `notebooks/04_replay_loop_and_backend_paths.ipynb` is either reframed as
   a backend architecture/parity appendix or simplified around the resolver.
-- [ ] `notebooks/06_end_to_end_cython_replay.ipynb` stops duplicating Python and
+- [x] `notebooks/06_end_to_end_cython_replay.ipynb` stops duplicating Python and
   Cython product paths unless kept explicitly as a parity notebook.
 **Dependencies**:
 D1, D2.
@@ -64,9 +64,9 @@ backend and Python is the reference fallback.
 **Demo**:
 Manual README review plus relevant doctest-like import snippets in tests.
 **Acceptance Checks**:
-- [ ] README shows `run_strategy_loop(..., backend="auto")` as default usage.
-- [ ] README documents `backend="cython"` and `backend="python"` semantics.
-- [ ] Legacy `run_replay` is described as reference/low-level rather than the
+- [x] README shows `run_strategy_loop(..., backend="auto")` as default usage.
+- [x] README documents `backend="cython"` and `backend="python"` semantics.
+- [x] Legacy `run_replay` is described as reference/low-level rather than the
   primary path.
 **Dependencies**:
 D1.
@@ -82,10 +82,10 @@ surface.
 `scripts/test_full_coverage.sh`
 `scripts/run_reproducible_perf.sh`
 **Acceptance Checks**:
-- [ ] Cython build succeeds.
-- [ ] Full test and branch coverage gate passes.
-- [ ] Reproducible benchmark script still runs and records backend choice.
-- [ ] No stale manual hybrid examples remain in product notebooks.
+- [x] Cython build succeeds.
+- [x] Full test and branch coverage gate passes.
+- [x] Reproducible benchmark script still runs and records backend choice.
+- [x] No stale manual hybrid examples remain in product notebooks.
 **Dependencies**:
 D1, D2, D3, D4.
 **Notes**:

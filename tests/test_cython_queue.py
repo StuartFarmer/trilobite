@@ -1,4 +1,4 @@
-import importlib
+import importlib.util
 import unittest
 
 from trilobite_sim.events import Side

@@ -1,5 +1,7 @@
 import unittest
+from unittest.mock import patch
 
+from trilobite_sim.book import QueueConfig
 from trilobite_sim.engine import PythonReplayEngine
 from trilobite_sim.events import (
     BookAction,
@@ -16,6 +18,7 @@ from trilobite_sim.events import (
 from trilobite_sim.event_adapters import market_event_from_generic
 from trilobite_sim.replay import normalize_actions
 from trilobite_sim.replay import run_strategy_loop
+from trilobite_sim.strategy import NoopStrategy
 
 
 class StrategyLoopPrimitiveTests(unittest.TestCase):
@@ -314,6 +317,81 @@ class StrategyLoopPrimitiveTests(unittest.TestCase):
                 ("stop", 100),
             ],
         )
+
+    def test_run_strategy_loop_defaults_to_auto_backend_resolver(self):
+        class NoopRecordingStrategy:
+            def on_start(self, state):
+                return None
+
+            def on_event(self, event, state):
+                return None
+
+            def on_stop(self, state):
+                return None
+
+        engine = PythonReplayEngine()
+        with patch(
+            "trilobite_sim.replay.create_replay_engine",
+            return_value=engine,
+        ) as create_engine:
+            run_strategy_loop(
+                [Event(ts_ns=1, type="timer")],
+                strategy=NoopRecordingStrategy(),
+            )
+
+        create_engine.assert_called_once_with("auto", None)
+
+    def test_run_strategy_loop_accepts_explicit_backend_mode(self):
+        class JoinBidStrategy:
+            def on_start(self, state):
+                return None
+
+            def on_event(self, event, state):
+                bid = state.best_bid()
+                if bid is None:
+                    return None
+                return LimitOrderAction(
+                    ts_ns=event.ts_ns,
+                    order_id=1,
+                    side=Side.BID,
+                    price=bid,
+                    qty=2,
+                )
+
+            def on_stop(self, state):
+                return None
+
+        result = run_strategy_loop(
+            [
+                Event(
+                    ts_ns=1,
+                    type="book_level",
+                    payload={"side": "bid", "price": 100, "qty": 10},
+                )
+            ],
+            strategy=JoinBidStrategy(),
+            backend="python",
+        )
+
+        self.assertEqual([action.type for action in result.actions], ["new_limit"])
+
+    def test_run_strategy_loop_rejects_engine_and_backend_together(self):
+        with self.assertRaisesRegex(ValueError, "either engine= or backend="):
+            run_strategy_loop(
+                [Event(ts_ns=1, type="timer")],
+                strategy=NoopStrategy(),
+                engine=PythonReplayEngine(),
+                backend="python",
+            )
+
+    def test_run_strategy_loop_rejects_engine_and_config_together(self):
+        with self.assertRaisesRegex(ValueError, "either engine= or backend=/config="):
+            run_strategy_loop(
+                [Event(ts_ns=1, type="timer")],
+                strategy=NoopStrategy(),
+                engine=PythonReplayEngine(),
+                config=QueueConfig(),
+            )
 
     def test_run_strategy_loop_applies_one_shot_strategy_action(self):
         from trilobite_sim.strategy import OneShotLimitStrategy

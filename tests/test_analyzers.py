@@ -8,7 +8,6 @@ from trilobite_sim.analyzers import (
     OrderLifecycleAnalyzer,
 )
 from trilobite_sim.book import QueueConfig
-from trilobite_sim.engine import PythonReplayEngine
 from trilobite_sim.events import BookAction, BookLevelEvent, Event, Side
 from trilobite_sim.outputs import ExchangeResponseEvent, StrategyActionEvent
 from trilobite_sim.replay import run_strategy_loop
@@ -201,7 +200,7 @@ class OrderLifecycleAnalyzerTests(unittest.TestCase):
                 price=100,
                 qty=3,
             ),
-            engine=PythonReplayEngine(QueueConfig(placement_ahead_fraction=0.5)),
+            config=QueueConfig(placement_ahead_fraction=0.5),
         )
 
         lifecycle = OrderLifecycleAnalyzer().analyze(
@@ -329,7 +328,7 @@ class EquityAnalyzerTests(unittest.TestCase):
                 price=100,
                 qty=3,
             ),
-            engine=PythonReplayEngine(QueueConfig(placement_ahead_fraction=0.5)),
+            config=QueueConfig(placement_ahead_fraction=0.5),
         )
 
         equity = EquityAnalyzer(events).analyze(result.actions, result.responses)

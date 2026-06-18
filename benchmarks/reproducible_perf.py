@@ -151,6 +151,7 @@ def time_one_case(
     best_seconds = min(timings)
     return {
         "name": name,
+        "backend_role": backend_role(name),
         "events": events,
         "processed": processed,
         "repeats": repeats,
@@ -161,6 +162,16 @@ def time_one_case(
         "median_rate_per_sec": processed / median_seconds if median_seconds else None,
         "best_rate_per_sec": processed / best_seconds if best_seconds else None,
     }
+
+
+def backend_role(name: str) -> str:
+    if name.startswith("cython_typed"):
+        return "preferred_product_cython"
+    if name.startswith("cython"):
+        return "compatibility_cython"
+    if name.startswith("python"):
+        return "reference_python"
+    return "support"
 
 
 def run(args: argparse.Namespace) -> dict[str, Any]:
@@ -177,6 +188,12 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     ]
     return {
         "metadata": {
+            "backend_policy": (
+                "Typed Cython is the preferred product backend; Python is the "
+                "reference fallback; object Cython rows are compatibility paths."
+            ),
+            "preferred_backend": "cython_typed",
+            "fallback_backend": "python",
             "python": sys.version,
             "platform": platform.platform(),
             "processor": platform.processor(),

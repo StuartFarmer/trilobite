@@ -1,9 +1,14 @@
 import json
 import unittest
 from pathlib import Path
+from unittest.mock import Mock, patch
 
 from trilobite_sim.book import QueueConfig
-from trilobite_sim.engine import PythonReplayEngine
+from trilobite_sim.engine import (
+    BackendUnavailableError,
+    PythonReplayEngine,
+    create_replay_engine,
+)
 from trilobite_sim.events import (
     BookAction,
     BookLevelEvent,
@@ -18,6 +23,77 @@ FIXTURE_DIR = Path(__file__).parent / "fixtures" / "golden_replay"
 
 
 class EngineBackendContractTests(unittest.TestCase):
+    def test_create_replay_engine_returns_python_for_python_backend(self):
+        backend = create_replay_engine("python", QueueConfig())
+
+        self.assertIsInstance(backend, PythonReplayEngine)
+
+    def test_create_replay_engine_rejects_unknown_backend(self):
+        with self.assertRaisesRegex(ValueError, "unsupported replay backend"):
+            create_replay_engine("rust")  # type: ignore[arg-type]
+
+    def test_create_replay_engine_auto_prefers_cython_typed_when_available(self):
+        fake_module = Mock()
+        fake_module.CythonTypedReplayEngine = FakeCythonTypedReplayEngine
+
+        with patch("trilobite_sim.engine.import_module", return_value=fake_module):
+            backend = create_replay_engine(
+                "auto",
+                QueueConfig(placement_ahead_fraction=0.25),
+            )
+
+        self.assertIsInstance(backend, FakeCythonTypedReplayEngine)
+        self.assertEqual(backend.config.placement_ahead_fraction, 0.25)
+
+    def test_create_replay_engine_auto_falls_back_to_python_when_cython_missing(self):
+        with patch("trilobite_sim.engine.import_module", side_effect=ImportError):
+            backend = create_replay_engine("auto", QueueConfig())
+
+        self.assertIsInstance(backend, PythonReplayEngine)
+
+    def test_create_replay_engine_cython_raises_when_cython_missing(self):
+        with patch("trilobite_sim.engine.import_module", side_effect=ImportError):
+            with self.assertRaisesRegex(
+                BackendUnavailableError,
+                "Cython replay backend requested",
+            ):
+                create_replay_engine("cython", QueueConfig())
+
+    def test_create_replay_engine_python_does_not_import_cython(self):
+        with patch("trilobite_sim.engine.import_module") as import_module:
+            backend = create_replay_engine("python", QueueConfig())
+
+        self.assertIsInstance(backend, PythonReplayEngine)
+        import_module.assert_not_called()
+
+    def test_create_replay_engine_preserves_injected_backend(self):
+        injected = PythonReplayEngine()
+
+        backend = create_replay_engine(injected)
+
+        self.assertIs(backend, injected)
+
+    def test_python_backend_exposes_best_quotes(self):
+        backend = PythonReplayEngine()
+        backend.apply_market_event(
+            BookLevelEvent(ts_ns=1, side=Side.BID, price=100, qty=10)
+        )
+        backend.apply_market_event(
+            BookLevelEvent(ts_ns=2, side=Side.ASK, price=101, qty=12)
+        )
+
+        self.assertEqual(backend.best_bid(), 100)
+        self.assertEqual(backend.best_ask(), 101)
+
+    def test_cython_like_backend_applies_canonical_market_events(self):
+        fake = FakeCythonTypedReplayEngine(QueueConfig())
+        event = BookLevelEvent(ts_ns=1, side=Side.BID, price=100, qty=10)
+
+        fills = fake.apply_event(event)
+
+        self.assertEqual(fills, [])
+        self.assertEqual(fake.market_events, [event])
+
     def test_python_backend_matches_golden_fixtures(self):
         for fixture_path in golden_fixture_paths():
             with self.subTest(backend="python", fixture=fixture_path.name):
@@ -167,6 +243,31 @@ def assert_snapshots(test_case, backend, fixture):
             [list(chunk) for chunk in actual],
             expected_snapshot["chunks"],
         )
+
+
+class FakeCythonTypedReplayEngine:
+    def __init__(self, config):
+        self.config = config
+        self.market_events = []
+
+    def apply_market_event(self, event):
+        self.market_events.append(event)
+        return []
+
+    def apply_event(self, event):
+        return self.apply_market_event(event)
+
+    def apply_order_action(self, action):
+        return []
+
+    def snapshot(self, side, price):
+        return ()
+
+    def best_bid(self):
+        return None
+
+    def best_ask(self):
+        return None
 
 
 if __name__ == "__main__":

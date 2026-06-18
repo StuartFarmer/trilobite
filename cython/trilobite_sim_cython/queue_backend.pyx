@@ -19,7 +19,10 @@ from trilobite_sim.events import (
     ReplaceOrderAction,
     Side,
     TradeEvent,
+    Event,
 )
+from trilobite_sim.event_adapters import market_event_from_generic
+from trilobite_sim.state_view import EngineStateView
 
 
 DEF OWNER_MARKET = 1
@@ -1019,6 +1022,15 @@ cdef class CythonTypedReplayEngine:
             )
         raise TypeError(f"unsupported market event: {event!r}")
 
+    def apply_event(self, object event):
+        cdef object market_event
+        if isinstance(event, Event):
+            market_event = market_event_from_generic(event)
+            if market_event is None:
+                return []
+            return self.apply_market_event(market_event)
+        return self.apply_market_event(event)
+
     def apply_order_action(self, object action):
         if isinstance(action, LimitOrderAction):
             self._apply_limit_values(
@@ -1055,6 +1067,15 @@ cdef class CythonTypedReplayEngine:
 
     def snapshot(self, object side, long long price):
         return self._levels(_encode_side(side)).snapshot_level(price)
+
+    def best_bid(self):
+        return self._bids.best_price()
+
+    def best_ask(self):
+        return self._asks.best_price()
+
+    def view(self):
+        return EngineStateView(self)
 
     def snapshot_order(self, long long order_id):
         return self._orders.snapshot_order(order_id)
@@ -1486,6 +1507,15 @@ cdef class CythonReplayEngine:
             )
         raise TypeError(f"unsupported market event: {event!r}")
 
+    def apply_event(self, object event):
+        cdef object market_event
+        if isinstance(event, Event):
+            market_event = market_event_from_generic(event)
+            if market_event is None:
+                return []
+            return self.apply_market_event(market_event)
+        return self.apply_market_event(event)
+
     def apply_order_action(self, object action):
         if isinstance(action, LimitOrderAction):
             self._apply_limit_values(
@@ -1525,6 +1555,15 @@ cdef class CythonReplayEngine:
         if state is None:
             return ()
         return state.snapshot()
+
+    def best_bid(self):
+        return self._best_price(Side.BID)
+
+    def best_ask(self):
+        return self._best_price(Side.ASK)
+
+    def view(self):
+        return EngineStateView(self)
 
     cdef dict _levels(self, object side):
         if side is Side.BID:
