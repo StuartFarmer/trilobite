@@ -3,7 +3,7 @@ import json
 import unittest
 from pathlib import Path
 
-from trilobite_sim.adapters import (
+from trilobite.adapters import (
     decimal_to_int,
     iter_order_book_file,
     iter_trade_file,
@@ -12,7 +12,10 @@ from trilobite_sim.adapters import (
     seconds_to_ns,
     event_ts,
 )
-from trilobite_sim.events import BookAction, Side
+from trilobite.events import BookAction, Side
+
+
+DATA_ROOT = Path(__file__).resolve().parents[1] / "examples" / "data"
 
 
 class AdapterTests(unittest.TestCase):
@@ -130,8 +133,10 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(event_ts(events[0]), 1_000_000)
 
     def test_sample_files_adapter_smoke(self):
-        order_book_events = list(iter_order_book_file("order_book_example.jsonl"))
-        trade_events = list(iter_trade_file("trades_example.csv"))
+        order_book_events = list(
+            iter_order_book_file(DATA_ROOT / "order_book_example.jsonl")
+        )
+        trade_events = list(iter_trade_file(DATA_ROOT / "trades_example.csv"))
 
         self.assertGreater(len(order_book_events), 0)
         self.assertGreater(len(trade_events), 0)

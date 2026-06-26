@@ -1,8 +1,8 @@
 import importlib.util
 import unittest
 
-from trilobite_sim.cython_events import SIDE_BID, SIDE_ASK
-from trilobite_sim.events import Side
+from trilobite.cython_events import SIDE_BID, SIDE_ASK
+from trilobite.events import Side
 
 
 try:

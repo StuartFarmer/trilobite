@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from trilobite_sim.events import (
+from trilobite.events import (
     BookAction,
     BookLevelEvent,
     Event,

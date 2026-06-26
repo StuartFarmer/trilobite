@@ -5,8 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Protocol, Sequence
 
-from trilobite_sim.events import Event, LimitOrderAction, OrderAction, Side
-from trilobite_sim.state_view import MarketStateView
+from trilobite.events import Event, LimitOrderAction, OrderAction, Side
+from trilobite.state_view import MarketStateView
 
 
 ActionResult = OrderAction | Sequence[OrderAction] | None

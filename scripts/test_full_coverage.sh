@@ -9,7 +9,7 @@ export PYTHONPATH="$ROOT/src:$ROOT/cython"
 
 cd "$ROOT"
 uv run --python 3.14 --with pytest --with pytest-cov pytest \
-  --cov=trilobite_sim \
+  --cov=trilobite \
   --cov-branch \
   --cov-fail-under=100 \
   --cov-report=term-missing \

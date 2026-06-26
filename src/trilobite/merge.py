@@ -5,7 +5,7 @@ from __future__ import annotations
 from heapq import heappop, heappush
 from typing import Iterable, Iterator
 
-from trilobite_sim.events import MarketEvent
+from trilobite.events import MarketEvent
 
 
 def merge_market_streams(*streams: Iterable[MarketEvent]) -> Iterator[MarketEvent]:

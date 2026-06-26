@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
 
-from trilobite_sim.events import Side
+from trilobite.events import Side
 
 
 Snapshot = tuple[tuple[str, int, int | None], ...]

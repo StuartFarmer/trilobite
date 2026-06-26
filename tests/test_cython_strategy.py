@@ -2,9 +2,9 @@ import importlib.util
 import unittest
 from array import array
 
-from trilobite_sim.config import QueueConfig
-from trilobite_sim.events import BookLevelEvent, Side, TradeEvent
-from trilobite_sim.replay import run_replay
+from trilobite.config import QueueConfig
+from trilobite.events import BookLevelEvent, Side, TradeEvent
+from trilobite.replay import run_replay
 
 
 try:

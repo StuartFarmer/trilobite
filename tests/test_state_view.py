@@ -1,7 +1,7 @@
 import unittest
 
-from trilobite_sim.events import Side
-from trilobite_sim.state_view import EngineStateView, MarketStateView
+from trilobite.events import Side
+from trilobite.state_view import EngineStateView, MarketStateView
 
 
 class StateViewTests(unittest.TestCase):

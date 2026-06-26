@@ -1,4 +1,4 @@
-"""Optional Cython strategy implementations for trilobite_sim."""
+"""Optional Cython strategy implementations for trilobite."""
 
 from __future__ import annotations
 

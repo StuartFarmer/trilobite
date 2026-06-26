@@ -1,8 +1,8 @@
 import unittest
 
-from trilobite_sim.book import MarketReplayBook
-from trilobite_sim.events import BookLevelEvent, Side
-from trilobite_sim.strategy import NoopStrategy, OneShotLimitStrategy
+from trilobite.book import MarketReplayBook
+from trilobite.events import BookLevelEvent, Side
+from trilobite.strategy import NoopStrategy, OneShotLimitStrategy
 
 
 class StrategyTests(unittest.TestCase):

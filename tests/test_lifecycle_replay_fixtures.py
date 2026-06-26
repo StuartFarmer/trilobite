@@ -3,9 +3,9 @@ import json
 import unittest
 from pathlib import Path
 
-from trilobite_sim.config import QueueConfig
-from trilobite_sim.engine import create_replay_engine
-from trilobite_sim.events import (
+from trilobite.config import QueueConfig
+from trilobite.engine import create_replay_engine
+from trilobite.events import (
     BookAction,
     BookLevelEvent,
     CancelOrderAction,

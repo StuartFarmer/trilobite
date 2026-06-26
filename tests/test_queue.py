@@ -1,8 +1,8 @@
 import unittest
 from collections import deque
 
-from trilobite_sim.events import Side
-from trilobite_sim.queue import Owner, PriceLevelQueue, QueueChunk
+from trilobite.events import Side
+from trilobite.queue import Owner, PriceLevelQueue, QueueChunk
 
 
 class QueueMechanicsTests(unittest.TestCase):

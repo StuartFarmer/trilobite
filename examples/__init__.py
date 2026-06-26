@@ -1,1 +1,1 @@
-"""Example scripts for trilobite_sim."""
+"""Example scripts for trilobite."""

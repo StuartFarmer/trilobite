@@ -7,23 +7,24 @@ from examples.repo_market_making import (
     build_repo_strategy_events,
     run_repo_market_making_simulation,
 )
-from trilobite_sim.events import Side
+from trilobite.events import Side
 
 
 ROOT = Path(__file__).resolve().parents[1]
+DATA_ROOT = ROOT / "examples" / "data"
 NOTEBOOK = ROOT / "notebooks" / "07_strategy_loop_market_maker.ipynb"
 
 
 class NotebookMarketMakingIntegrationTests(unittest.TestCase):
     def test_repo_market_making_simulation_collects_results(self):
-        run = run_repo_market_making_simulation(root=ROOT)
+        run = run_repo_market_making_simulation(root=DATA_ROOT)
         fills = fill_payloads(run)
         accounting = account_from_fill_payloads(fills)
         top_fill_prices = Counter(
             (fill["side"], fill["price"]) for fill in fills
         ).most_common(8)
 
-        self.assertEqual(len(build_repo_strategy_events(root=ROOT)), 4719)
+        self.assertEqual(len(build_repo_strategy_events(root=DATA_ROOT)), 4719)
         self.assertEqual(run.strategy.book_events_seen, 4527)
         self.assertEqual(run.strategy.trade_events_seen, 192)
         self.assertEqual(len(run.output.actions), 192)

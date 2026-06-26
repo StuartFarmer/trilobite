@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from trilobite_sim.config import QueueConfig
-from trilobite_sim.events import (
+from trilobite.config import QueueConfig
+from trilobite.events import (
     BookAction,
     BookLevelEvent,
     CancelOrderAction,
@@ -17,7 +17,7 @@ from trilobite_sim.events import (
     Side,
     TradeEvent,
 )
-from trilobite_sim.queue import PriceLevelQueue
+from trilobite.queue import PriceLevelQueue
 
 
 @dataclass(slots=True)

@@ -1,3 +1,35 @@
+[build-system]
+requires = ["setuptools>=80", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "trilobite"
+version = "0.1.0"
+description = "Cython-first limit order book replay and strategy simulation."
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = []
+
+[project.optional-dependencies]
+dev = [
+    "Cython>=3.1",
+    "pytest>=9",
+    "pytest-cov>=7",
+    "setuptools>=80",
+]
+
+[dependency-groups]
+dev = [
+    "Cython>=3.1",
+    "pytest>=9",
+    "pytest-cov>=7",
+    "setuptools>=80",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["trilobite*"]
+
 [tool.pytest.ini_options]
 pythonpath = ["src", ".", "cython"]
 testpaths = ["tests"]

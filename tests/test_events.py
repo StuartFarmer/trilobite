@@ -1,6 +1,6 @@
 import unittest
 
-from trilobite_sim.events import (
+from trilobite.events import (
     BookAction,
     BookLevelEvent,
     CancelOrderAction,

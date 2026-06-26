@@ -6,7 +6,7 @@ from array import array
 from dataclasses import dataclass
 from typing import Iterable
 
-from trilobite_sim.events import (
+from trilobite.events import (
     BookAction,
     BookLevelEvent,
     CancelOrderAction,
@@ -20,7 +20,7 @@ from trilobite_sim.events import (
     Side,
     TradeEvent,
 )
-from trilobite_sim.outputs import (
+from trilobite.outputs import (
     ExchangeResponseEvent,
     SimulationOutput,
     ack_response_from_action,

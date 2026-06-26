@@ -1,7 +1,7 @@
 import unittest
 from array import array
 
-from trilobite_sim.cython_events import (
+from trilobite.cython_events import (
     ACTION_CANCEL,
     ACTION_LIMIT,
     ACTION_MARKET,
@@ -26,11 +26,11 @@ from trilobite_sim.cython_events import (
     simulation_output_from_cython_batches,
     strategy_actions_from_cython_batch,
 )
-from trilobite_sim.cython_reference import (
+from trilobite.cython_reference import (
     ACTION_QUOTE_BID,
     run_quoteable_spread_reference,
 )
-from trilobite_sim.events import (
+from trilobite.events import (
     BookAction,
     BookLevelEvent,
     CancelOrderAction,

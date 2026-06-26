@@ -8,7 +8,7 @@ from cython.operator cimport preincrement as inc
 from libcpp.map cimport map
 from libcpp.vector cimport vector
 
-from trilobite_sim.events import (
+from trilobite.events import (
     BookAction,
     BookLevelEvent,
     CancelOrderAction,
@@ -21,8 +21,8 @@ from trilobite_sim.events import (
     TradeEvent,
     Event,
 )
-from trilobite_sim.event_adapters import market_event_from_generic
-from trilobite_sim.state_view import EngineStateView
+from trilobite.event_adapters import market_event_from_generic
+from trilobite.state_view import EngineStateView
 
 
 DEF OWNER_MARKET = 1

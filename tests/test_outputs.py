@@ -1,7 +1,7 @@
 import dataclasses
 import unittest
 
-from trilobite_sim.events import (
+from trilobite.events import (
     CancelOrderAction,
     FillEvent,
     LimitOrderAction,
@@ -10,7 +10,7 @@ from trilobite_sim.events import (
     ReplaceOrderAction,
     Side,
 )
-from trilobite_sim.outputs import (
+from trilobite.outputs import (
     ExchangeResponseEvent,
     SimulationOutput,
     StrategyActionEvent,

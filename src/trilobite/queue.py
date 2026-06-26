@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Deque
 
-from trilobite_sim.events import FillEvent, Side
+from trilobite.events import FillEvent, Side
 
 
 class Owner(Enum):

@@ -1,17 +1,17 @@
 import unittest
 
-from trilobite_sim.analyzers import (
+from trilobite.analyzers import (
     Analyzer,
     EquityAnalyzer,
     FillMetricsAnalyzer,
     InventoryAnalyzer,
     OrderLifecycleAnalyzer,
 )
-from trilobite_sim.config import QueueConfig
-from trilobite_sim.events import BookAction, BookLevelEvent, Event, Side
-from trilobite_sim.outputs import ExchangeResponseEvent, StrategyActionEvent
-from trilobite_sim.replay import run_strategy_loop
-from trilobite_sim.strategy import OneShotLimitStrategy
+from trilobite.config import QueueConfig
+from trilobite.events import BookAction, BookLevelEvent, Event, Side
+from trilobite.outputs import ExchangeResponseEvent, StrategyActionEvent
+from trilobite.replay import run_strategy_loop
+from trilobite.strategy import OneShotLimitStrategy
 
 
 def action_row(action_id=1, ts_ns=1, order_id=1, qty=1):

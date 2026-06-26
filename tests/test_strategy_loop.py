@@ -1,9 +1,9 @@
 import unittest
 from unittest.mock import patch
 
-from trilobite_sim.config import QueueConfig
-from trilobite_sim.engine import create_replay_engine
-from trilobite_sim.events import (
+from trilobite.config import QueueConfig
+from trilobite.engine import create_replay_engine
+from trilobite.events import (
     BookAction,
     BookLevelEvent,
     CancelOrderAction,
@@ -15,10 +15,10 @@ from trilobite_sim.events import (
     Side,
     TradeEvent,
 )
-from trilobite_sim.event_adapters import market_event_from_generic
-from trilobite_sim.replay import normalize_actions
-from trilobite_sim.replay import run_strategy_loop
-from trilobite_sim.strategy import NoopStrategy
+from trilobite.event_adapters import market_event_from_generic
+from trilobite.replay import normalize_actions
+from trilobite.replay import run_strategy_loop
+from trilobite.strategy import NoopStrategy
 
 
 class StrategyLoopPrimitiveTests(unittest.TestCase):
@@ -331,7 +331,7 @@ class StrategyLoopPrimitiveTests(unittest.TestCase):
 
         engine = create_replay_engine("cython")
         with patch(
-            "trilobite_sim.replay.create_replay_engine",
+            "trilobite.replay.create_replay_engine",
             return_value=engine,
         ) as create_engine:
             run_strategy_loop(
@@ -394,7 +394,7 @@ class StrategyLoopPrimitiveTests(unittest.TestCase):
             )
 
     def test_run_strategy_loop_applies_one_shot_strategy_action(self):
-        from trilobite_sim.strategy import OneShotLimitStrategy
+        from trilobite.strategy import OneShotLimitStrategy
 
         engine = create_replay_engine("cython")
         result = run_strategy_loop(
@@ -504,12 +504,20 @@ class StrategyLoopPrimitiveTests(unittest.TestCase):
         )
 
     def test_example_strategy_runs(self):
-        from examples.strategy_loop_mvp import run_example
+        from examples.strategy_loop import run_example
 
         result, engine = run_example()
 
         self.assertEqual(len(result.actions), 1)
         self.assertEqual(result.responses[0].type, "ack")
+        self.assertEqual(engine.snapshot(Side.BID, 100)[-1], ("us", 3, 1))
+
+    def test_legacy_example_strategy_import_still_runs(self):
+        from examples.strategy_loop_mvp import run_example
+
+        result, engine = run_example()
+
+        self.assertEqual(len(result.actions), 1)
         self.assertEqual(engine.snapshot(Side.BID, 100)[-1], ("us", 3, 1))
 
 

@@ -1,7 +1,7 @@
 import importlib.util
 import unittest
 
-from trilobite_sim.events import Side
+from trilobite.events import Side
 
 
 try:

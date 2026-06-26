@@ -2,12 +2,12 @@ import importlib.util
 import unittest
 from array import array
 
-from trilobite_sim.cython_events import (
+from trilobite.cython_events import (
     CythonEventBatch,
     market_events_to_cython_batch,
 )
-from trilobite_sim.cython_reference import run_quoteable_spread_reference
-from trilobite_sim.events import BookLevelEvent, Side, TradeEvent
+from trilobite.cython_reference import run_quoteable_spread_reference
+from trilobite.events import BookLevelEvent, Side, TradeEvent
 
 
 try:

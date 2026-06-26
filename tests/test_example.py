@@ -6,7 +6,7 @@ import unittest
 class ExampleTests(unittest.TestCase):
     def test_example_script_runs(self):
         completed = subprocess.run(
-            [sys.executable, "examples/replay_poc.py"],
+            [sys.executable, "examples/basic_replay.py"],
             check=True,
             capture_output=True,
             text=True,
@@ -19,6 +19,16 @@ class ExampleTests(unittest.TestCase):
             "'price': 100, 'qty': 2, 'maker': True}",
             completed.stdout,
         )
+        self.assertIn("final_bid_queue", completed.stdout)
+
+    def test_legacy_example_script_still_runs(self):
+        completed = subprocess.run(
+            [sys.executable, "examples/replay_poc.py"],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+
         self.assertIn("final_bid_queue", completed.stdout)
 
 

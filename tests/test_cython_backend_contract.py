@@ -3,15 +3,15 @@ import json
 import unittest
 from pathlib import Path
 
-from trilobite_sim.config import QueueConfig
-from trilobite_sim.cython_events import (
+from trilobite.config import QueueConfig
+from trilobite.cython_events import (
     SIDE_BID,
     SIDE_ASK,
     market_events_to_cython_batch,
     order_actions_to_cython_batch,
 )
-from trilobite_sim.engine import create_replay_engine
-from trilobite_sim.events import (
+from trilobite.engine import create_replay_engine
+from trilobite.events import (
     BookAction,
     BookLevelEvent,
     CancelOrderAction,

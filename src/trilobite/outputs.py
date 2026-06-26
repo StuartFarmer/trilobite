@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from trilobite_sim.events import (
+from trilobite.events import (
     CancelOrderAction,
     FillEvent,
     LimitOrderAction,

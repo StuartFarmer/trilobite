@@ -1,9 +1,9 @@
 import unittest
 from types import SimpleNamespace
 
-from trilobite_sim.book import BookLevelState, MarketReplayBook
-from trilobite_sim.config import QueueConfig
-from trilobite_sim.events import (
+from trilobite.book import BookLevelState, MarketReplayBook
+from trilobite.config import QueueConfig
+from trilobite.events import (
     BookAction,
     BookLevelEvent,
     CancelOrderAction,

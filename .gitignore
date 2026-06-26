@@ -1,6 +1,8 @@
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.coverage
+*.egg-info/
 .DS_Store
 .venv/
 build/
@@ -14,3 +16,8 @@ cython/build/
 cython/**/*.c
 cython/**/*.cpp
 cython/**/*.so
+notebooks/.ipynb_checkpoints/
+.initiatives/
+notes/
+research/
+docs/research/

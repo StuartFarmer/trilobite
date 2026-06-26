@@ -1,8 +1,8 @@
 import unittest
 
-from trilobite_sim.config import QueueConfig
-from trilobite_sim.engine import create_replay_engine
-from trilobite_sim.events import (
+from trilobite.config import QueueConfig
+from trilobite.engine import create_replay_engine
+from trilobite.events import (
     BookLevelEvent,
     CancelOrderAction,
     LimitOrderAction,
@@ -12,8 +12,8 @@ from trilobite_sim.events import (
     Side,
     TradeEvent,
 )
-from trilobite_sim.replay import run_replay
-from trilobite_sim.strategy import NoopStrategy, OneShotLimitStrategy
+from trilobite.replay import run_replay
+from trilobite.strategy import NoopStrategy, OneShotLimitStrategy
 
 
 class ReplayLoopTests(unittest.TestCase):

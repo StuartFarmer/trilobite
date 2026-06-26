@@ -7,8 +7,8 @@ Can he make a fast HFT backtester?
 The product replay path is Cython-first:
 
 ```python
-from trilobite_sim.config import QueueConfig
-from trilobite_sim.replay import run_strategy_loop
+from trilobite.config import QueueConfig
+from trilobite.replay import run_strategy_loop
 
 output = run_strategy_loop(
     market_events,
@@ -76,7 +76,7 @@ Derived reports use Portwine-style analyzer classes with a direct
 `analyze(actions, responses)` call shape:
 
 ```python
-from trilobite_sim.analyzers import (
+from trilobite.analyzers import (
     EquityAnalyzer,
     FillMetricsAnalyzer,
     InventoryAnalyzer,

@@ -19,17 +19,17 @@ for path in (SRC, CYTHON):
     if str(path) not in sys.path:
         sys.path.insert(0, str(path))
 
-from trilobite_sim.adapters import iter_order_book_file, iter_trade_file
-from trilobite_sim.book import MarketReplayBook
-from trilobite_sim.config import QueueConfig
-from trilobite_sim.cython_events import (
+from trilobite.adapters import iter_order_book_file, iter_trade_file
+from trilobite.book import MarketReplayBook
+from trilobite.config import QueueConfig
+from trilobite.cython_events import (
     SIDE_BID,
     market_events_to_cython_batch,
     order_actions_to_cython_batch,
 )
-from trilobite_sim.cython_reference import run_quoteable_spread_reference
-from trilobite_sim.engine import create_replay_engine
-from trilobite_sim.events import (
+from trilobite.cython_reference import run_quoteable_spread_reference
+from trilobite.engine import create_replay_engine
+from trilobite.events import (
     BookLevelEvent,
     LimitOrderAction,
     ReduceOrderAction,
@@ -37,9 +37,9 @@ from trilobite_sim.events import (
     Side,
     TradeEvent,
 )
-from trilobite_sim.merge import merge_market_streams
-from trilobite_sim.replay import run_replay
-from trilobite_sim.strategy import NoopStrategy, OneShotLimitStrategy
+from trilobite.merge import merge_market_streams
+from trilobite.replay import run_replay
+from trilobite.strategy import NoopStrategy, OneShotLimitStrategy
 
 
 def cython_strategy_module():
@@ -451,8 +451,9 @@ def bench_merge_streams(
 
 def bench_parse_sample_files(count: int) -> int:
     parsed = 0
-    order_book_path = ROOT / "order_book_example.jsonl"
-    trades_path = ROOT / "trades_example.csv"
+    data_root = ROOT / "examples" / "data"
+    order_book_path = data_root / "order_book_example.jsonl"
+    trades_path = data_root / "trades_example.csv"
     while parsed < count:
         for _ in iter_order_book_file(order_book_path):
             parsed += 1

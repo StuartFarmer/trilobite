@@ -25,7 +25,7 @@ extensions = [
 ]
 
 setup(
-    name="trilobite-sim-cython",
+    name="trilobite-cython",
     version="0.1.0",
     packages=["trilobite_sim_cython"],
     ext_modules=cythonize(

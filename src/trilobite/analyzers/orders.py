@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from trilobite_sim.analyzers.base import Analyzer
+from trilobite.analyzers.base import Analyzer
 
 
 class OrderLifecycleAnalyzer(Analyzer):

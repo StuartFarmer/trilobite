@@ -1,8 +1,8 @@
 import importlib.util
 import unittest
 
-from trilobite_sim.config import QueueConfig
-from trilobite_sim.cython_events import (
+from trilobite.config import QueueConfig
+from trilobite.cython_events import (
     ACTION_LIMIT,
     CythonFillBatch,
     CythonOrderActionBatch,
@@ -12,9 +12,9 @@ from trilobite_sim.cython_events import (
     market_events_to_cython_batch,
     simulation_output_from_cython_batches,
 )
-from trilobite_sim.events import BookLevelEvent, Side, TradeEvent
-from trilobite_sim.replay import run_replay
-from trilobite_sim.strategy import OneShotLimitStrategy
+from trilobite.events import BookLevelEvent, Side, TradeEvent
+from trilobite.replay import run_replay
+from trilobite.strategy import OneShotLimitStrategy
 
 
 try:

@@ -1,6 +1,6 @@
 # cython: language_level=3
 
-from trilobite_sim.events import LimitOrderAction
+from trilobite.events import LimitOrderAction
 
 
 cpdef bint should_quote_spread(long long best_bid, long long best_ask, long long max_spread):

@@ -5,7 +5,7 @@ from __future__ import annotations
 from array import array
 from dataclasses import dataclass
 
-from trilobite_sim.cython_events import (
+from trilobite.cython_events import (
     CythonEventBatch,
     KIND_BOOK,
     SIDE_ASK,

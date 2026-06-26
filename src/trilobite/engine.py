@@ -5,15 +5,15 @@ from __future__ import annotations
 from importlib import import_module
 from typing import Literal, Protocol, TypeAlias, cast
 
-from trilobite_sim.config import QueueConfig
-from trilobite_sim.events import (
+from trilobite.config import QueueConfig
+from trilobite.events import (
     Event,
     FillEvent,
     MarketEvent,
     OrderAction,
     Side,
 )
-from trilobite_sim.state_view import MarketStateView
+from trilobite.state_view import MarketStateView
 
 
 Snapshot = tuple[tuple[str, int, int | None], ...]

@@ -3,12 +3,12 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from trilobite_sim.config import QueueConfig
-from trilobite_sim.engine import (
+from trilobite.config import QueueConfig
+from trilobite.engine import (
     BackendUnavailableError,
     create_replay_engine,
 )
-from trilobite_sim.events import (
+from trilobite.events import (
     BookAction,
     BookLevelEvent,
     LimitOrderAction,
@@ -34,7 +34,7 @@ class EngineBackendContractTests(unittest.TestCase):
         fake_module = Mock()
         fake_module.CythonTypedReplayEngine = FakeCythonTypedReplayEngine
 
-        with patch("trilobite_sim.engine.import_module", return_value=fake_module):
+        with patch("trilobite.engine.import_module", return_value=fake_module):
             backend = create_replay_engine(
                 "auto",
                 QueueConfig(placement_ahead_fraction=0.25),
@@ -44,7 +44,7 @@ class EngineBackendContractTests(unittest.TestCase):
         self.assertEqual(backend.config.placement_ahead_fraction, 0.25)
 
     def test_create_replay_engine_auto_raises_when_cython_missing(self):
-        with patch("trilobite_sim.engine.import_module", side_effect=ImportError):
+        with patch("trilobite.engine.import_module", side_effect=ImportError):
             with self.assertRaisesRegex(
                 BackendUnavailableError,
                 "Cython replay backend requested",
@@ -52,7 +52,7 @@ class EngineBackendContractTests(unittest.TestCase):
                 create_replay_engine("auto", QueueConfig())
 
     def test_create_replay_engine_cython_raises_when_cython_missing(self):
-        with patch("trilobite_sim.engine.import_module", side_effect=ImportError):
+        with patch("trilobite.engine.import_module", side_effect=ImportError):
             with self.assertRaisesRegex(
                 BackendUnavailableError,
                 "Cython replay backend requested",

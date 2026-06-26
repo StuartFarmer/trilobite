@@ -4,19 +4,19 @@ from __future__ import annotations
 
 from typing import Iterable, Sequence
 
-from trilobite_sim.config import QueueConfig
-from trilobite_sim.engine import (
+from trilobite.config import QueueConfig
+from trilobite.engine import (
     BackendSpec,
     ReplayEngineBackend,
     create_replay_engine,
 )
-from trilobite_sim.events import (
+from trilobite.events import (
     Event,
     FillEvent,
     MarketEvent,
     OrderAction,
 )
-from trilobite_sim.outputs import (
+from trilobite.outputs import (
     ExchangeResponseEvent,
     SimulationOutput,
     StrategyActionEvent,
@@ -24,7 +24,7 @@ from trilobite_sim.outputs import (
     fill_responses_from_fills,
     strategy_action_from_order_action,
 )
-from trilobite_sim.strategy import Strategy
+from trilobite.strategy import Strategy
 
 
 def normalize_actions(

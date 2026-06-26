@@ -1,7 +1,7 @@
 import unittest
 
-from trilobite_sim.events import BookLevelEvent, Side, TradeEvent
-from trilobite_sim.merge import merge_market_streams
+from trilobite.events import BookLevelEvent, Side, TradeEvent
+from trilobite.merge import merge_market_streams
 
 
 def book(ts_ns, price):

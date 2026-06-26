@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from trilobite_sim.analyzers.base import Analyzer
-from trilobite_sim.events import BookAction, BookLevelEvent, Event, Side
+from trilobite.analyzers.base import Analyzer
+from trilobite.events import BookAction, BookLevelEvent, Event, Side
 
 
 class EquityAnalyzer(Analyzer):

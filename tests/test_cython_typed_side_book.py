@@ -1,10 +1,10 @@
 import importlib.util
 import unittest
 
-from trilobite_sim.book import MarketReplayBook
-from trilobite_sim.cython_events import market_events_to_cython_batch
-from trilobite_sim.events import BookAction, BookLevelEvent
-from trilobite_sim.events import Side
+from trilobite.book import MarketReplayBook
+from trilobite.cython_events import market_events_to_cython_batch
+from trilobite.events import BookAction, BookLevelEvent
+from trilobite.events import Side
 
 
 try:

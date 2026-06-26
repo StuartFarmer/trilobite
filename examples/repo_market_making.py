@@ -8,14 +8,15 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
+DATA_ROOT = ROOT / "examples" / "data"
 SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from trilobite_sim.adapters import iter_order_book_file, iter_trade_file
-from trilobite_sim.config import QueueConfig
-from trilobite_sim.engine import ReplayEngineBackend, create_replay_engine
-from trilobite_sim.events import (
+from trilobite.adapters import iter_order_book_file, iter_trade_file
+from trilobite.config import QueueConfig
+from trilobite.engine import ReplayEngineBackend, create_replay_engine
+from trilobite.events import (
     BookLevelEvent,
     Event,
     LimitOrderAction,
@@ -23,9 +24,9 @@ from trilobite_sim.events import (
     Side,
     TradeEvent,
 )
-from trilobite_sim.merge import merge_market_streams
-from trilobite_sim.outputs import SimulationOutput
-from trilobite_sim.replay import run_strategy_loop
+from trilobite.merge import merge_market_streams
+from trilobite.outputs import SimulationOutput
+from trilobite.replay import run_strategy_loop
 
 
 SYMBOL = "BTCUSDT"
@@ -89,7 +90,7 @@ class TradeFollowingMarketMaker:
 
 def load_repo_market_events(
     *,
-    root: Path = ROOT,
+    root: Path = DATA_ROOT,
     align_trades_to_book: bool = True,
 ) -> tuple[list[BookLevelEvent], list[TradeEvent]]:
     book_events = list(iter_order_book_file(root / "order_book_example.jsonl"))
@@ -147,7 +148,7 @@ def generic_event_from_market_event(event: MarketEvent) -> Event:
     raise TypeError(f"unsupported market event: {event!r}")
 
 
-def build_repo_strategy_events(*, root: Path = ROOT) -> tuple[Event, ...]:
+def build_repo_strategy_events(*, root: Path = DATA_ROOT) -> tuple[Event, ...]:
     book_events, trade_events = load_repo_market_events(root=root)
     return tuple(
         generic_event_from_market_event(event)
@@ -157,7 +158,7 @@ def build_repo_strategy_events(*, root: Path = ROOT) -> tuple[Event, ...]:
 
 def run_repo_market_making_simulation(
     *,
-    root: Path = ROOT,
+    root: Path = DATA_ROOT,
     quote_qty: int = 1_000,
     max_orders: int = 192,
     placement_ahead_fraction: float = 0.0,
